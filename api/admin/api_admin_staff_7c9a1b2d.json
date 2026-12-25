@@ -1,0 +1,27 @@
+{
+  "staff": [
+    {
+      "id": 1,
+      "name": "Петров Пётр Петрович",
+      "role": "manager",
+      "store_id": 1,
+      "is_active": true
+    },
+    {
+      "id": 2,
+      "name": "Смирнов Алексей Алексеевич",
+      "role": "warehouse",
+      "store_id": 1,
+      "is_active": true
+    },
+    {
+      "id": 3,
+      "name": "Волкова Анна Сергеевна",
+      "role": "manager",
+      "store_id": 1,
+      "is_active": false
+    }
+  ],
+  "total": 3,
+  "generated_at": "2026-12-25T19:00:00"
+}

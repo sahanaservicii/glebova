@@ -1,0 +1,89 @@
+{
+  "customer": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicnYiOjEsImlhdCI6MTc5ODIyNTA0MywiZXhwIjo0OTUxODI1MDQzfQ.nQNy-vLbYPRMtZjyVRKCjjX5C64pAK94N4LI1dQNY2I",
+    "payload": {
+      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicnYiOjEsImlhdCI6MTc5ODIyNTA0MywiZXhwIjo0OTUxODI1MDQzfQ.nQNy-vLbYPRMtZjyVRKCjjX5C64pAK94N4LI1dQNY2I",
+      "token_type": "bearer",
+      "customer": {
+        "id": 1,
+        "email": "d••••@a••••.test",
+        "name": "Петров Пётр Петрович",
+        "phone": "+7 000 •••-••-01",
+        "status": "active"
+      }
+    }
+  },
+  "director": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicnYiOjEsInR5cGUiOiJhZG1pbiIsImlhdCI6MTc5ODIyNTA0MywiZXhwIjo0OTUxODI1MDQzfQ.7K0zDspstGB6mw3gdSTdbK7W-VQjzxRhjdzd186pWyY",
+    "payload": {
+      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicnYiOjEsInR5cGUiOiJhZG1pbiIsImlhdCI6MTc5ODIyNTA0MywiZXhwIjo0OTUxODI1MDQzfQ.7K0zDspstGB6mw3gdSTdbK7W-VQjzxRhjdzd186pWyY",
+      "token_type": "bearer",
+      "admin": {
+        "id": 1,
+        "email": "demo-admin@avapt.test",
+        "name": "Петров Пётр Петрович",
+        "must_change_password": false,
+        "role": "superadmin",
+        "store_id": 1,
+        "color": "#46971E",
+        "avatar_url": null
+      }
+    }
+  },
+  "manager": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicnYiOjEsInR5cGUiOiJzdGFmZiIsInNpZCI6MSwiaWF0IjoxNzk4MjI1MDQzLCJleHAiOjQ5NTE4MjUwNDN9.tJvfhOR01yvlzSq-IqMtVUiejpJOSEb3S3Zf3nIo_Rk",
+    "payload": {
+      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwicnYiOjEsInR5cGUiOiJzdGFmZiIsInNpZCI6MSwiaWF0IjoxNzk4MjI1MDQzLCJleHAiOjQ5NTE4MjUwNDN9.tJvfhOR01yvlzSq-IqMtVUiejpJOSEb3S3Zf3nIo_Rk",
+      "token_type": "bearer",
+      "staff": {
+        "id": 1,
+        "store_id": 1,
+        "email": "demo-manager@avapt.test",
+        "name": "Петров Пётр Петрович",
+        "color": "#46971E",
+        "role": "manager",
+        "work_schedule": null,
+        "avatar_url": null,
+        "store_name": null,
+        "presence_status": "off_shift",
+        "away_until": null,
+        "presence_updated_at": "2026-11-19T08:15:13.559271Z",
+        "read_only": false,
+        "viewed_staff_id": null
+      }
+    }
+  },
+  "warehouse": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyIiwicnYiOjEsInR5cGUiOiJzdGFmZiIsInNpZCI6MSwiaWF0IjoxNzk4MjI1MDQ0LCJleHAiOjQ5NTE4MjUwNDR9.X1B6oOC3eYr-_4XAnOVT1PZw3EcZdySujIJIgR-YMNk",
+    "payload": {
+      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyIiwicnYiOjEsInR5cGUiOiJzdGFmZiIsInNpZCI6MSwiaWF0IjoxNzk4MjI1MDQ0LCJleHAiOjQ5NTE4MjUwNDR9.X1B6oOC3eYr-_4XAnOVT1PZw3EcZdySujIJIgR-YMNk",
+      "token_type": "bearer",
+      "staff": {
+        "id": 2,
+        "store_id": 1,
+        "email": "demo-warehouse@avapt.test",
+        "name": "Смирнов Алексей Алексеевич",
+        "color": "#46971E",
+        "role": "warehouse",
+        "work_schedule": {
+          "weekdays": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "start_time": "09:00",
+          "end_time": "18:00"
+        },
+        "avatar_url": null,
+        "store_name": null,
+        "presence_status": "off_shift",
+        "away_until": null,
+        "presence_updated_at": "2026-11-18T07:34:31.278454Z",
+        "read_only": false,
+        "viewed_staff_id": null
+      }
+    }
+  }
+}
