@@ -309,9 +309,51 @@ def fixture(role: str | None, path: str, method: str = "GET") -> tuple[int, obje
     return None
 
 
+DEFAULT_SETTINGS = {
+    "actions": [
+        {"action_code": "order_status", "action_display_name": "Статус заказа", "enabled": True, "customer_can_disable": True},
+        {"action_code": "order_ready", "action_display_name": "Заказ готов к выдаче", "enabled": True, "customer_can_disable": True},
+    ],
+    "chat_enabled": True,
+    "email_enabled": False,
+    "push_enabled": False,
+}
+
+
 def fallback_get(path: str) -> object:
+    clean = path.split("?", 1)[0].rstrip("/")
     if "unread-count" in path or "counts" in path:
         return {"unread_count": 0, "count": 0}
+    if clean == "/api/settings":
+        return json.loads(json.dumps(DEFAULT_SETTINGS))
+    if clean == "/api/settings/profile":
+        return {"name": "Петров Пётр Петрович", "birth_date": None, "avatar_url": None}
+    if clean.startswith("/api/chat/messages"):
+        return {"items": [], "total": 0, "has_more": False}
+    if clean == "/api/chat/attachments/customer":
+        return {"items": []}
+    if clean.startswith("/api/brand-subscriptions"):
+        return {"items": []}
+    if clean == "/api/app-cart":
+        return {"items": [], "version": 0, "total": 0, "count": 0, "updated_at": None}
+    if clean.startswith("/api/app-cart/"):
+        return {"items": [], "version": 0, "total": 0, "count": 0}
+    if clean == "/api/referrals":
+        return {"active": False, "invited_count": 0, "orders_count": 0, "registered_at": None, "link": None}
+    if clean == "/api/osago/policies":
+        return {"items": []}
+    if clean == "/api/osago/reminder-settings":
+        return {"enabled": False, "days_before": None, "company_days_before": [30, 14, 7, 3, 1]}
+    if clean.startswith("/api/achievements"):
+        return {"earned": [], "available": [], "total": 0, "unseen": 0}
+    if clean.startswith("/api/customer/partner-requests"):
+        return {"items": [], "total": 0, "offset": 0}
+    if clean == "/api/customer/partner-request-events":
+        return {"items": []}
+    if clean.startswith("/api/part-requests"):
+        return {"items": [], "total": 0}
+    if clean == "/api/public/partner-requests/availability":
+        return {"available": False, "items": []}
     if "/notifications" in path:
         return {"items": [], "total": 0}
     if "/orders" in path:
@@ -617,6 +659,21 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, fallback_get(path))
             return
 
+        # --- настройки уведомлений: сохраняем и возвращаем полный объект ---
+        if path == "/api/settings" and method in ("PATCH", "PUT"):
+            cur = json.loads(json.dumps(DEFAULT_SETTINGS))
+            if isinstance(body, dict):
+                acts = {a["action_code"]: a for a in cur["actions"]}
+                for k, v in body.items():
+                    if k == "actions" and isinstance(v, list):
+                        for item in v:
+                            if isinstance(item, dict) and item.get("action_code") in acts:
+                                acts[item["action_code"]]["enabled"] = bool(item.get("enabled"))
+                    elif k in cur:
+                        cur[k] = v
+            self._json(200, cur)
+            return
+
         # --- прочие записи: локальный эхо-ответ ---
         entry = {"ts": int(time.time()), "role": role, "method": method, "path": path, "body": body}
         DB.execute("INSERT INTO mutations (ts,role,method,path,body) VALUES (?,?,?,?,?)",
@@ -626,9 +683,9 @@ class Handler(BaseHTTPRequestHandler):
                          **(body if isinstance(body, dict) and "id" in body else {})})
 
     def _upgrade_ws(self):
-        # Минимальный WebSocket для /api/chat/ws/partners (чтобы клиент не спамил реконнектами)
+        # Минимальный WebSocket для чата (/api/chat/ws/chat и /api/chat/ws/partners)
         key = self.headers.get("Sec-WebSocket-Key", "")
-        if self.path != "/api/chat/ws/partners" or not key:
+        if not self.path.startswith("/api/chat/ws/") or not key:
             self._send(400, b"Bad upgrade", "text/plain")
             return
         accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
@@ -641,28 +698,53 @@ class Handler(BaseHTTPRequestHandler):
             self._ws_send(json.dumps({"type": "ready"}))
             while True:
                 hdr = self.rfile.read(2)
-                if not hdr or (hdr[0] & 0x0F) == 8:
+                if not hdr or len(hdr) < 2:
                     break
                 opcode = hdr[0] & 0x0F
+                masked = bool(hdr[1] & 0x80)
                 length = hdr[1] & 0x7F
                 if length == 126:
                     length = struct.unpack("!H", self.rfile.read(2))[0]
                 elif length == 127:
                     length = struct.unpack("!Q", self.rfile.read(8))[0]
-                if length:
-                    self.rfile.read(length)
-                if opcode == 9:  # ping -> pong
-                    self._ws_send("", opcode=10)
+                mask = self.rfile.read(4) if masked else b""
+                payload = self.rfile.read(length) if length else b""
+                if masked and payload:
+                    payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+                if opcode == 8:  # close
+                    try:
+                        self._ws_send("", opcode=8)
+                    except Exception:
+                        pass
+                    break
+                if opcode == 9:  # ping -> pong с тем же payload
+                    self._ws_send(payload.decode("utf-8", "replace"), opcode=10)
                 elif opcode == 1:
-                    self._ws_send(json.dumps({"type": "ready"}))
+                    text = payload.decode("utf-8", "replace")
+                    if text.strip() == "ping":
+                        self._ws_send("pong")
+                    else:
+                        try:
+                            msg = json.loads(text)
+                        except Exception:
+                            msg = {}
+                        if isinstance(msg, dict) and msg.get("type") == "auth":
+                            self._ws_send(json.dumps({"type": "auth_ok"}))
         except Exception:
             pass
 
     def _ws_send(self, text: str, opcode: int = 1) -> None:
+        # Кадры от сервера (RFC 6455) не маскируются
         payload = text.encode()
-        mask = uuid.uuid4().bytes  # случайный маск (в WebSocket байты маски циклически)
-        header = bytes([0x80 | opcode, len(payload) & 0xFF, (len(payload) >> 8) & 0xFF, (len(payload) >> 16) & 0xFF]) + mask
-        self.wfile.write(header + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+        n = len(payload)
+        b0 = 0x80 | opcode
+        if n < 126:
+            header = bytes([b0, n])
+        elif n < 65536:
+            header = bytes([b0, 126]) + struct.pack("!H", n)
+        else:
+            header = bytes([b0, 127]) + struct.pack("!Q", n)
+        self.wfile.write(header + payload)
         self.wfile.flush()
 
 
