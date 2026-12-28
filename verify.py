@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -10,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 WWW = ROOT / "www"
-HOST = "http://127.0.0.1:8098"
+HOST = os.environ.get("VERIFY_BASE", "http://127.0.0.1:8098").rstrip("/")
 
 
 def req(path: str, method: str = "GET", body=None, token: str | None = None):
@@ -36,8 +37,9 @@ def main() -> None:
     for f in htmls:
         rel = "/" + str(f.relative_to(WWW)).replace("index.html", "")
         st, ct, data = req(rel)
-        if st != 200 or "text/html" not in ct or data != f.read_bytes():
-            errors.append(f"HTML {rel}: status={st} ct={ct} match={data == f.read_bytes()}")
+        expected = (WWW / "login" / "index.html").read_bytes() if rel == "/" else f.read_bytes()
+        if st != 200 or "text/html" not in ct or data != expected:
+            errors.append(f"HTML {rel}: status={st} ct={ct} match={data == expected}")
     print(f"HTML-маршруты: {len(htmls) - len([e for e in errors if e.startswith('HTML')])}/{len(htmls)} совпадают")
 
     # 2) все ассеты
@@ -131,7 +133,7 @@ def main() -> None:
     if st != 400:
         sec.append(f"Код 123456: {st} (ожидался 400)")
     try:
-        real_code = (ROOT / "state" / "login-code").read_text().strip()
+        real_code = os.environ.get("VERIFY_CODE", "").strip() or (ROOT / "state" / "login-code").read_text().strip()
         st, ct, data = req("/api/auth/verify-code", "POST", {"email": "x@test", "code": real_code})
         d = json.loads(data) if st == 200 else {}
         if st != 200 or not d.get("access_token"):

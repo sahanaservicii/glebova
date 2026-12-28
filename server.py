@@ -85,7 +85,8 @@ DEMO_LOGIN = os.environ.get("REPLICA_DEMO_LOGIN", "1").lower() not in ("0", "off
 def reload_data() -> None:
     """Подхватывает новые снимки API без перезапуска сервера."""
     global MANIFEST, TOKENS
-    for name, target in (("manifest", "api-manifest.json"), ("tokens", "demo-tokens.json")):
+    token_src = "demo-profiles.json" if (META / "demo-profiles.json").exists() else "demo-tokens.json"
+    for name, target in (("manifest", "api-manifest.json"), ("tokens", token_src)):
         p = META / target
         mtime = p.stat().st_mtime if p.exists() else 0.0
         if _MTIMES.get(name) == mtime:
@@ -405,6 +406,9 @@ class Handler(BaseHTTPRequestHandler):
     def _serve_static(self, head: bool = False):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        if path == "/":
+            self._send(302, b"", "text/plain", {"Location": "/login"})
+            return
         if path == "/_next/image":
             # Локальный аналог оптимизатора Next.js: отдаём исходный файл без ресайза
             qs = urllib.parse.parse_qs(parsed.query)
