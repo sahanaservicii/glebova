@@ -10,3 +10,6 @@ meta/demo-tokens.json
 meta/*.log
 __pycache__/
 *.pyc
+
+# Состояние (пароли, БД, логи) — не в git
+state/
