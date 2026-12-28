@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Локальный сервер реплики «Партфорт Автозапчасти» (Python stdlib).
+"""Локальный сервер реплики «Партформ Автозапчасти» (Python stdlib).
 
 Сервит зеркало Next.js и эмулирует JSON API по снимкам ответов демо-стенда.
 Данные вымышленные; изменения хранятся в SQLite (state/data.db).
@@ -569,7 +569,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/public/app-info":
             fx = fixture("customer", "/api/public/app-info")
             self._json(200, fx[1] if fx else {
-                "app_name": "Партфорт Автозапчасти", "app_subtitle": "— магазин автозапчастей",
+                "app_name": "Партформ Автозапчасти", "app_subtitle": "— магазин автозапчастей",
                 "support_phone": None, "website_url": "https://example.test",
                 "demo_mode": True})
             return
@@ -670,12 +670,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Сервер «Партфорт Автозапчасти»")
+    ap = argparse.ArgumentParser(description="Сервер «Партформ Автозапчасти»")
     ap.add_argument("--port", type=int, default=8098)
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"Партфорт Автозапчасти: http://{args.host}:{args.port}/login  (API-снимков: {len(MANIFEST)})", flush=True)
+    print(f"Партформ Автозапчасти: http://{args.host}:{args.port}/login  (API-снимков: {len(MANIFEST)})", flush=True)
     print(f"Код входа по кнопке «по коду»: {LOGIN_CODE}  (файл state/login-code; REPLICA_LOGIN_CODE=... задать вручную)",
           flush=True)
     print(f"Кнопки демо-входа: {'включены' if DEMO_LOGIN else 'отключены'} (REPLICA_DEMO_LOGIN=off — отключить)",

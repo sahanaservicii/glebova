@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Генерирует фирменный логотип «Партфорт Автозапчасти» (SVG + PNG-иконки).
+"""Генерирует фирменный логотип «Партформ Автозапчасти» (SVG + PNG-иконки).
 
 Знак: зелёный скруглённый квадрат (градиент #5AB52A → #3A7D19),
 белая шестерня (автозапчасти) и буква «П» в центре.
@@ -91,7 +91,7 @@ def make_icon(size: int, *, maskable: bool = False) -> Image.Image:
     return icon.resize((size, size), Image.LANCZOS)
 
 
-SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Партфорт Автозапчасти">
+SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Партформ Автозапчасти">
   <defs>
     <linearGradient id="pf-g" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#5AB52A"/>
