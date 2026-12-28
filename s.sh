@@ -102,11 +102,11 @@ systemctl restart sparesapp
 echo "=== [6/6] проверка ==="
 ok=0
 for i in $(seq 1 20); do
-  code_http=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/login 2>/dev/null || echo 000)
-  if [ "$code_http" = "200" ]; then ok=1; break; fi
+  if "$PY" -c "import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1/login',timeout=3); sys.exit(0 if r.status==200 else 1)" 2>/dev/null; then
+    ok=1; break
+  fi
   sleep 1
 done
-if [ "$ok" != "1" ] && command -v curl >/dev/null 2>&1; then ok=0; fi
 if [ "$ok" = "1" ]; then
   echo "SPARESAPP-INSTALLED-OK"
 else
