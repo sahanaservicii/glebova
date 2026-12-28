@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Локальный сервер реплики «Партформ Автозапчасти» (Python stdlib).
+"""Локальный сервер реплики «Партфорт Автозапчасти» (Python stdlib).
 
 Сервит зеркало Next.js и эмулирует JSON API по снимкам ответов демо-стенда.
 Данные вымышленные; изменения хранятся в SQLite (state/data.db).
@@ -293,7 +293,7 @@ def staff_obj(acc: dict) -> dict:
         "status": acc.get("status") or "active",
         "work_schedule": acc.get("work_schedule"),
         "avatar_url": acc.get("avatar_url"),
-        "store_name": "Партформ Автозапчасти",
+        "store_name": "Партфорт Автозапчасти",
         "presence_status": "off_shift",
         "away_until": None,
         "presence_updated_at": None,
@@ -311,7 +311,7 @@ def customer_obj(acc: dict, orders_count: int | None = None) -> dict:
     return {
         "id": acc["id"],
         "store_id": acc.get("store_id") or 1,
-        "store_name": "Партформ Автозапчасти",
+        "store_name": "Партфорт Автозапчасти",
         "email": acc["email"],
         "name": acc["name"],
         "phone": acc.get("phone"),
@@ -370,7 +370,7 @@ def order_item(row: tuple) -> dict:
         "created_at": o["created_at"],
         "customer": {"id": cust.get("id"), "name": cust.get("name") or "Клиент",
                      "phone": cust.get("phone"), "email": cust.get("email")},
-        "store": {"id": store.get("id", 1), "name": store.get("name") or "Партформ Автозапчасти"},
+        "store": {"id": store.get("id", 1), "name": store.get("name") or "Партфорт Автозапчасти"},
         "stage": {"name": o["stage_name"] or "Новый", "color": o["stage_color"] or "#46971E"},
         "positions_count": o["positions_count"] or 0,
         "total_amount": float(o["total_amount"] or 0),
@@ -466,7 +466,7 @@ def seed_accounts() -> None:
 
     try:
         CRED_FILE.write_text(
-            "Партформ Автозапчасти — стартовые учётные записи\n"
+            "Партфорт Автозапчасти — стартовые учётные записи\n"
             + "\n".join(f"{label}: {email} / {pw}" for label, email, pw in created) + "\n",
             encoding="utf-8",
         )
@@ -486,7 +486,7 @@ def default_store() -> dict:
                         return arr[0]
                 except Exception:
                     pass
-    return {"id": 1, "name": "Партформ Автозапчасти", "city": "Москва", "address": "ул. Центральная, 13",
+    return {"id": 1, "name": "Партфорт Автозапчасти", "city": "Москва", "address": "ул. Центральная, 13",
             "phone": "+7 900 000-00-01", "timezone": "Europe/Moscow", "is_active": True,
             "brand_primary_color": "#46971E", "brand_accent_color": "#abffae"}
 
@@ -1688,7 +1688,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/public/app-info":
             fx = fixture("customer", "/api/public/app-info")
             info = dict(fx[1]) if fx and isinstance(fx[1], dict) else {
-                "app_name": "Партформ Автозапчасти", "app_subtitle": "— магазин автозапчастей",
+                "app_name": "Партфорт Автозапчасти", "app_subtitle": "— магазин автозапчастей",
                 "support_phone": None, "website_url": "https://example.test"}
             info["demo_mode"] = bool(DEMO_LOGIN)
             self._json(200, info)
@@ -1847,12 +1847,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Сервер «Партформ Автозапчасти»")
+    ap = argparse.ArgumentParser(description="Сервер «Партфорт Автозапчасти»")
     ap.add_argument("--port", type=int, default=8098)
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"Партформ Автозапчасти: http://{args.host}:{args.port}/login  (API-снимков: {len(MANIFEST)})", flush=True)
+    print(f"Партфорт Автозапчасти: http://{args.host}:{args.port}/login  (API-снимков: {len(MANIFEST)})", flush=True)
     print(f"Код входа по кнопке «по коду»: {LOGIN_CODE}  (файл state/login-code; REPLICA_LOGIN_CODE=... задать вручную)",
           flush=True)
     print(f"Быстрый вход по кнопкам: {'включены' if DEMO_LOGIN else 'отключены'} (REPLICA_DEMO_LOGIN=off — отключить)",

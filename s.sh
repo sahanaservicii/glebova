@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Автоустановка «Партформ Автозапчасти» на VPS (Ubuntu 18.04+, запускать под root).
+# Автоустановка «Партфорт Автозапчасти» на VPS (Ubuntu 18.04+, запускать под root).
 set -u
 export DEBIAN_FRONTEND=noninteractive
 

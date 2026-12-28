@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Офлайн-сборка APK «Партформ Автозапчасти» (WebView-обёртка сайта).
+# Офлайн-сборка APK «Партфорт Автозапчасти» (WebView-обёртка сайта).
 # Требования: JDK, Android SDK в /opt/android-sdk (build-tools 34.0.0, platform android-34),
 # qemu-x86_64-static, python3 + Pillow.
 set -euo pipefail

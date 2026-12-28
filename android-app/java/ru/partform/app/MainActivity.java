@@ -21,7 +21,7 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 
 /**
- * «Партформ Автозапчасти» — приложение-кабинет: открывает сайт магазина
+ * «Партфорт Автозапчасти» — приложение-кабинет: открывает сайт магазина
  * в WebView (кабинет покупателя, вход сотрудника, админ-панель).
  */
 public class MainActivity extends Activity {
