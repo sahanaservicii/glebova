@@ -1,1 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#477fb8"/><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-briefcase-business" aria-hidden="true" x="6" y="6"><path d="M12 12h.01"></path><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"></path><path d="M22 13a18.15 18.15 0 0 1-20 0"></path><rect width="20" height="14" x="2" y="6" rx="2"></rect></svg></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Партфорт Автозапчасти">
+  <defs>
+    <linearGradient id="pf-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5AB52A"/>
+      <stop offset="1" stop-color="#3A7D19"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#pf-g)"/>
+  <g transform="translate(256 256)" fill="#FFFFFF">
+    <g id="pf-teeth">
+      <rect x="-30" y="-196" width="60" height="80" rx="16" transform="rotate(0)"/>
+      <rect x="-30" y="-196" width="60" height="80" rx="16" transform="rotate(45)"/>
+      <rect x="-30" y="-196" width="60" height="80" rx="16" transform="rotate(90)"/>
+      <rect x="-30" y="-196" width="60" height="80" rx="16" transform="rotate(135)"/>
+      <rect x="-30" y="-196" width="60" height="80" rx="16" transform="rotate(180)"/>
+      <rect x="-30" y="-196" width="60" height="80" rx="16" transform="rotate(225)"/>
+      <rect x="-30" y="-196" width="60" height="80" rx="16" transform="rotate(270)"/>
+      <rect x="-30" y="-196" width="60" height="80" rx="16" transform="rotate(315)"/>
+    </g>
+    <circle r="150" fill="#FFFFFF"/>
+  </g>
+  <circle cx="256" cy="256" r="106" fill="url(#pf-g)"/>
+  <g fill="#FFFFFF">
+    <rect x="204" y="170" width="40" height="172" rx="15"/>
+    <rect x="268" y="170" width="40" height="172" rx="15"/>
+    <rect x="204" y="170" width="104" height="40" rx="15"/>
+  </g>
+</svg>
