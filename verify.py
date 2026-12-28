@@ -29,6 +29,21 @@ def req(path: str, method: str = "GET", body=None, token: str | None = None):
         return e.code, "", e.read()
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def req_noredirect(path: str):
+    r = urllib.request.Request(HOST + path, method="GET")
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        with opener.open(r, timeout=8) as resp:
+            return resp.status, resp.headers.get("Location", ""), resp.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Location", ""), e.read()
+
+
 def main() -> None:
     errors: list[str] = []
 
@@ -36,10 +51,16 @@ def main() -> None:
     htmls = sorted(WWW.rglob("index.html"))
     for f in htmls:
         rel = "/" + str(f.relative_to(WWW)).replace("index.html", "")
+        if rel == "/":
+            # корень ведёт на вход (редирект), а не на страницу установки
+            st, loc, _ = req_noredirect("/")
+            if st not in (301, 302, 303, 307) or not str(loc).endswith("/login"):
+                errors.append(f"HTML /: status={st} location={loc} (ожидался редирект на /login)")
+            continue
         st, ct, data = req(rel)
         if st != 200 or "text/html" not in ct or data != f.read_bytes():
             errors.append(f"HTML {rel}: status={st} ct={ct} match={data == f.read_bytes()}")
-    print(f"HTML-маршруты: {len(htmls) - len([e for e in errors if e.startswith('HTML')])}/{len(htmls)} совпадают")
+    print(f"HTML-маршруты: {len(htmls) - len([e for e in errors if e.startswith('HTML')])}/{len(htmls)} совпадают (корень → /login)")
 
     # 2) все ассеты
     refs = set()
