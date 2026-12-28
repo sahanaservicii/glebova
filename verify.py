@@ -37,9 +37,8 @@ def main() -> None:
     for f in htmls:
         rel = "/" + str(f.relative_to(WWW)).replace("index.html", "")
         st, ct, data = req(rel)
-        expected = (WWW / "login" / "index.html").read_bytes() if rel == "/" else f.read_bytes()
-        if st != 200 or "text/html" not in ct or data != expected:
-            errors.append(f"HTML {rel}: status={st} ct={ct} match={data == expected}")
+        if st != 200 or "text/html" not in ct or data != f.read_bytes():
+            errors.append(f"HTML {rel}: status={st} ct={ct} match={data == f.read_bytes()}")
     print(f"HTML-маршруты: {len(htmls) - len([e for e in errors if e.startswith('HTML')])}/{len(htmls)} совпадают")
 
     # 2) все ассеты

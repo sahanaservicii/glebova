@@ -406,9 +406,6 @@ class Handler(BaseHTTPRequestHandler):
     def _serve_static(self, head: bool = False):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        if path == "/":
-            self._send(302, b"", "text/plain", {"Location": "/login"})
-            return
         if path == "/_next/image":
             # Локальный аналог оптимизатора Next.js: отдаём исходный файл без ресайза
             qs = urllib.parse.parse_qs(parsed.query)
