@@ -1,17 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Партформ Автозапчасти">
   <defs>
     <linearGradient id="pf-g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#5AB52A"/>
-      <stop offset="1" stop-color="#3A7D19"/>
+      <stop offset="0" stop-color="#A3AAB3"/>
+      <stop offset="1" stop-color="#4B5563"/>
     </linearGradient>
     <mask id="pf-m">
-      <rect x="150" y="78" width="212" height="222" rx="40" fill="#fff"/>
-      <rect x="150" y="126" width="212" height="22" fill="#000"/>
-      <rect x="150" y="176" width="212" height="22" fill="#000"/>
-      <circle cx="256" cy="258" r="28" fill="#000"/>
-      <polygon points="232,286 280,286 272,386 240,386" fill="#fff"/>
-      <circle cx="256" cy="426" r="66" fill="#fff"/>
-      <circle cx="256" cy="426" r="24" fill="#000"/>
+      <!-- машина -->
+      <rect x="96" y="154" width="320" height="72" rx="30" fill="#fff"/>
+      <polygon points="153.6,159.8 192,70 320,70 358.4,159.8" fill="#fff"/>
+      <polygon points="179.2,155.4 204.8,88 246.4,88 246.4,155.4" fill="#000"/>
+      <polygon points="265.6,155.4 265.6,88 307.2,88 332.8,155.4" fill="#000"/>
+      <circle cx="166.4" cy="247.6" r="48" fill="#fff"/>
+      <circle cx="166.4" cy="247.6" r="21.6" fill="#000"/>
+      <circle cx="345.6" cy="247.6" r="48" fill="#fff"/>
+      <circle cx="345.6" cy="247.6" r="21.6" fill="#000"/>
+      <!-- колесо -->
+      <circle cx="160" cy="392" r="84" fill="#fff"/>
+      <circle cx="160" cy="392" r="60.5" fill="#000"/>
+      <g stroke="#fff" stroke-width="13.4" stroke-linecap="round">
+        <line x1="160" y1="392" x2="160" y2="333"/>
+        <line x1="160" y1="392" x2="216" y2="373.8"/>
+        <line x1="160" y1="392" x2="194.5" y2="439.6"/>
+        <line x1="160" y1="392" x2="125.5" y2="439.6"/>
+        <line x1="160" y1="392" x2="104" y2="373.8"/>
+      </g>
+      <circle cx="160" cy="392" r="16.8" fill="#fff"/>
+      <!-- ключ -->
+      <g transform="rotate(-35 342 388)">
+        <circle cx="290" cy="388" r="40.9" fill="#fff"/>
+        <circle cx="290" cy="388" r="18.4" fill="#000"/>
+        <rect x="318.6" y="375" width="133.9" height="26" rx="7.8" fill="#fff"/>
+        <rect x="402.3" y="401" width="13" height="44.2" fill="#fff"/>
+        <rect x="426.5" y="401" width="13" height="44.2" fill="#fff"/>
+      </g>
     </mask>
   </defs>
   <rect width="512" height="512" rx="116" fill="url(#pf-g)"/>
