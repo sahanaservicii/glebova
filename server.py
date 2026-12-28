@@ -80,7 +80,7 @@ def load_login_code() -> str:
 
 SECRET = load_secret()
 LOGIN_CODE = load_login_code()
-DEMO_LOGIN = os.environ.get("REPLICA_DEMO_LOGIN", "1").lower() not in ("0", "off", "no")
+DEMO_LOGIN = os.environ.get("REPLICA_DEMO_LOGIN", "0").lower() not in ("0", "off", "no")
 
 
 def reload_data() -> None:
@@ -739,7 +739,8 @@ PUBLIC_API = ("/api/public/", "/api/auth/", "/api/partner/auth/",
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "SparesReplica/2.0"
+    server_version = "Partform"
+    sys_version = ""
 
     def log_message(self, fmt: str, *args) -> None:
         if os.environ.get("REPLICA_QUIET") == "1":
@@ -817,8 +818,14 @@ class Handler(BaseHTTPRequestHandler):
             qs = urllib.parse.parse_qs(parsed.query)
             img = (qs.get("url") or [""])[0]
             if img.startswith("/") and ".." not in img:
-                src = (WWW / img.lstrip("/")).resolve()
-                if str(src).startswith(str(WWW.resolve())) and src.is_file():
+                root = WWW.resolve()
+                src = (root / img.lstrip("/")).resolve()
+                try:
+                    src.relative_to(root)
+                    inside = True
+                except ValueError:
+                    inside = False
+                if inside and src.is_file():
                     ctype = mimetypes.guess_type(src.name)[0] or "image/png"
                     self._send(200, b"" if head else src.read_bytes(), ctype)
                     return
@@ -827,23 +834,34 @@ class Handler(BaseHTTPRequestHandler):
         rel = path.lstrip("/")
         if not rel or rel.endswith("/"):
             rel = rel + "index.html"
-        target = (WWW / rel).resolve()
-        if str(target).startswith(str(WWW.resolve())) and target.is_dir():
+        root = WWW.resolve()
+        target = (root / rel).resolve()
+        try:
+            target.relative_to(root)
+            inside = True
+        except ValueError:
+            inside = False
+        if not inside:
+            # Любой выход за пределы www (../, %2e%2e) запрещён
+            self._send(404, b"Not found", "text/plain")
+            return
+        if target.is_dir():
             target = target / "index.html"
-        if not str(target).startswith(str(WWW.resolve())) or not target.is_file():
-            # Для динамических путей (/orders/123) отдаём ближайший родительский маршрут
+        if not target.is_file():
+            # Для динамических путей (/orders/123) отдаём ближайший родительский маршрут внутри www
             cur = target.parent
-            root = WWW.resolve()
-            while str(cur).startswith(str(root)):
+            found = False
+            while True:
                 cand = cur / "index.html"
                 if cand.is_file():
                     target = cand
+                    found = True
                     break
                 if cur == root:
                     break
                 cur = cur.parent
-            if not target.is_file():
-                target = WWW / "index.html"
+            if not found:
+                target = root / "index.html"
         if not target.is_file():
             self._send(404, b"Not found", "text/plain")
             return
@@ -1001,8 +1019,8 @@ class Handler(BaseHTTPRequestHandler):
             if tok_role != "director" or not payload:
                 self._json(401, {"detail": "Требуется вход"})
                 return True
-            acc = get_account(payload.get("sub")) or first_account("director")
-            if not acc:
+            acc = get_account(payload.get("sub"))
+            if not acc or acc.get("role") != "director" or acc.get("status") != "active":
                 self._json(401, {"detail": "Требуется вход"})
                 return True
             self._json(200, admin_obj(acc))
@@ -1011,8 +1029,8 @@ class Handler(BaseHTTPRequestHandler):
             if tok_role not in ("manager", "warehouse") or not payload:
                 self._json(401, {"detail": "Требуется вход"})
                 return True
-            acc = get_account(payload.get("sub")) or first_account(tok_role)
-            if not acc:
+            acc = get_account(payload.get("sub"))
+            if not acc or acc.get("role") != tok_role or acc.get("status") != "active":
                 self._json(401, {"detail": "Требуется вход"})
                 return True
             self._json(200, staff_obj(acc))
@@ -1024,7 +1042,10 @@ class Handler(BaseHTTPRequestHandler):
                 auth_log({"event": "refresh", "ip": ip, "result": "invalid_token"})
                 self._json(401, {"detail": "Требуется вход"})
                 return True
-            acc = get_account(payload.get("sub")) or first_account(tok_role)
+            acc = get_account(payload.get("sub"))
+            if not acc or acc.get("status") != "active" or acc.get("role") != tok_role:
+                self._json(401, {"detail": "Требуется вход"})
+                return True
             self._json(200, self._profile_payload(tok_role, acc))
             return True
 
@@ -1037,9 +1058,9 @@ class Handler(BaseHTTPRequestHandler):
     def _admin_account(self, token: str) -> dict | None:
         payload = token_payload(token) or {}
         acc = get_account(payload.get("sub"))
-        if acc and acc["role"] == "director":
+        if acc and acc["role"] == "director" and acc.get("status") == "active":
             return acc
-        return first_account("director")
+        return None
 
     def _serve_admin(self, path: str, query: str, method: str, body: dict, token: str) -> bool:
         """Админ-API на реальных данных SQLite. True — запрос обслужен."""
@@ -1618,11 +1639,19 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         token = auth[7:] if auth.startswith("Bearer ") else ""
         role = role_from_token(token)
+        payload = token_payload(token)
         ip = self.client_address[0]
 
         # --- auth-эндпоинты ---
         if self._serve_auth(path, body, ip):
             return
+
+        # --- токен должен принадлежать активной учётной записи ---
+        if role and payload:
+            acc = get_account(payload.get("sub"))
+            if acc is None or acc.get("status") != "active" or acc.get("role") != role:
+                self._json(401, {"detail": "Сессия недействительна. Войдите снова."})
+                return
 
         # --- всё остальное /api/* требует валидный токен ---
         if not role and not path.startswith(PUBLIC_API):
@@ -1637,6 +1666,11 @@ class Handler(BaseHTTPRequestHandler):
             if self._serve_admin(path, parsed.query, method, body, token):
                 return
 
+        # --- API сотрудников только для сотрудников/администратора ---
+        if path.startswith("/api/staff") and role not in ("manager", "warehouse", "director"):
+            self._json(403, {"detail": "Доступ только для сотрудников"})
+            return
+
         # --- создание клиента из кабинета сотрудника ---
         if path == "/api/staff/customers" and method == "POST":
             return self._create_customer(body, admin=False)
@@ -1647,10 +1681,11 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/public/app-info":
             fx = fixture("customer", "/api/public/app-info")
-            self._json(200, fx[1] if fx else {
+            info = dict(fx[1]) if fx and isinstance(fx[1], dict) else {
                 "app_name": "Партформ Автозапчасти", "app_subtitle": "— магазин автозапчастей",
-                "support_phone": None, "website_url": "https://example.test",
-                "demo_mode": True})
+                "support_phone": None, "website_url": "https://example.test"}
+            info["demo_mode"] = bool(DEMO_LOGIN)
+            self._json(200, info)
             return
 
         # --- локальные изменения состояния (SQLite) ---
@@ -1735,7 +1770,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Sec-WebSocket-Accept", accept)
         self.end_headers()
         try:
+            self.connection.settimeout(30)
             self._ws_send(json.dumps({"type": "ready"}))
+            authed = False
             while True:
                 hdr = self.rfile.read(2)
                 if not hdr or len(hdr) < 2:
@@ -1747,6 +1784,8 @@ class Handler(BaseHTTPRequestHandler):
                     length = struct.unpack("!H", self.rfile.read(2))[0]
                 elif length == 127:
                     length = struct.unpack("!Q", self.rfile.read(8))[0]
+                if length > 65536:
+                    break
                 mask = self.rfile.read(4) if masked else b""
                 payload = self.rfile.read(length) if length else b""
                 if masked and payload:
@@ -1763,13 +1802,26 @@ class Handler(BaseHTTPRequestHandler):
                     text = payload.decode("utf-8", "replace")
                     if text.strip() == "ping":
                         self._ws_send("pong")
-                    else:
-                        try:
-                            msg = json.loads(text)
-                        except Exception:
-                            msg = {}
-                        if isinstance(msg, dict) and msg.get("type") == "auth":
+                        continue
+                    try:
+                        msg = json.loads(text)
+                    except Exception:
+                        msg = {}
+                    if not isinstance(msg, dict):
+                        msg = {}
+                    if msg.get("type") in ("auth", "authenticate"):
+                        tok = str(msg.get("token") or "")
+                        pl = token_payload(tok)
+                        acc = get_account(pl.get("sub")) if pl else None
+                        if pl and acc and acc.get("status") == "active" and acc.get("role") == role_from_token(tok):
+                            authed = True
                             self._ws_send(json.dumps({"type": "auth_ok"}))
+                        else:
+                            self._ws_send(json.dumps({"type": "auth_error", "detail": "Требуется вход"}))
+                            break
+                    elif not authed:
+                        self._ws_send(json.dumps({"type": "auth_error", "detail": "Требуется вход"}))
+                        break
         except Exception:
             pass
 

@@ -90,7 +90,7 @@ After=network.target
 Type=simple
 WorkingDirectory=/opt/sparesapp-replica
 Environment=REPLICA_LOGIN_CODE=483915
-Environment=REPLICA_DEMO_LOGIN=1
+Environment=REPLICA_DEMO_LOGIN=0
 Environment=REPLICA_QUIET=1
 ExecStart=$PY /opt/sparesapp-replica/server.py --host 0.0.0.0 --port 80
 Restart=always

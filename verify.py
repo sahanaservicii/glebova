@@ -59,12 +59,15 @@ def main() -> None:
             bad_assets.append(f"{rel} ({st}, {ct})")
     print(f"Ассеты: {len(refs) - len(bad_assets)}/{len(refs)} отдают исходные байты")
 
-    # 3) вход 4 ролей
+    # 3) вход 4 ролей: клиент/сотрудники по коду, администратор по email+паролю
+    try:
+        login_code = os.environ.get("VERIFY_CODE", "").strip() or (ROOT / "state" / "login-code").read_text().strip()
+    except Exception:
+        login_code = ""
     roles = {
-        "customer": ("/api/auth/role-login", None, "customer"),
-        "director": ("/api/admin/auth/role-login", None, "admin"),
-        "manager": ("/api/staff/auth/role-login", {"role": "manager"}, "staff"),
-        "warehouse": ("/api/staff/auth/role-login", {"role": "warehouse"}, "staff"),
+        "customer": ("/api/auth/verify-code", {"email": "client@partform.ru", "code": login_code}, "customer"),
+        "manager": ("/api/staff/auth/verify-code", {"email": "manager@partform.ru", "code": login_code, "role": "manager"}, "staff"),
+        "warehouse": ("/api/staff/auth/verify-code", {"email": "warehouse@partform.ru", "code": login_code, "role": "warehouse"}, "staff"),
     }
     tokens = {}
     for role, (path, body, key) in roles.items():
@@ -80,42 +83,43 @@ def main() -> None:
             tokens[role] = d["access_token"]
             print(f"  вход {role:9s}: 200, {key}={d[key].get('name')}")
 
-    # 3b) вход администратора по email и паролю + CRUD учёток
     creds = ROOT / "state" / "admin-credentials.txt"
+    admin_email = admin_pw = None
     if creds.is_file():
-        admin_email = admin_pw = None
         for line in creds.read_text(encoding="utf-8").splitlines():
             if "admin@partform.ru" in line and " / " in line:
                 admin_email, admin_pw = line.split(": ", 1)[1].split(" / ", 1)
-        if admin_email and admin_pw:
-            st, _, data = req("/api/admin/auth/login", "POST", {"email": admin_email, "password": admin_pw})
-            d = json.loads(data) if data[:1] in (b"{",) else {}
-            if st != 200 or not d.get("access_token") or "admin" not in d:
-                errors.append(f"Вход админа по паролю: status={st}")
-            else:
-                atok = d["access_token"]
-                print(f"  вход админ по паролю: 200, admin={d['admin'].get('email')}")
-                st, _, data = req("/api/admin/accounts", "POST", {"role": "customer", "email": "__verify_test@partform.ru", "name": "Проверка"}, token=atok)
-                if st != 201:
-                    errors.append(f"Создание учётки: status={st}")
-                else:
-                    tid = json.loads(data)["id"]
-                    st, _, _ = req(f"/api/admin/accounts/{tid}", "PATCH", {"name": "Проверка 2"}, token=atok)
-                    if st != 200:
-                        errors.append(f"Правка учётки: status={st}")
-                    st, _, _ = req(f"/api/admin/accounts/{tid}", "DELETE", token=atok)
-                    if st != 200:
-                        errors.append(f"Удаление учётки: status={st}")
-                    else:
-                        print("  CRUD учёток: создание/правка/удаление — ок")
-                for pth in ("/api/admin/customers?limit=5", "/api/admin/staff?store_id=1", "/api/admin/orders/list?page=1&per_page=5", "/api/admin/dashboard", "/api/admin/stores"):
-                    st, _, _ = req(pth, token=atok)
-                    if st != 200:
-                        errors.append(f"Админ-API {pth}: status={st}")
+    if admin_email and admin_pw:
+        st, _, data = req("/api/admin/auth/login", "POST", {"email": admin_email, "password": admin_pw})
+        d = json.loads(data) if data[:1] == b"{" else {}
+        if st != 200 or not d.get("access_token") or "admin" not in d:
+            errors.append(f"Логин director: status={st}")
         else:
-            errors.append("Вход админа: не найден admin@partform.ru в admin-credentials.txt")
+            tokens["director"] = d["access_token"]
+            print(f"  вход director : 200, admin={d['admin'].get('name')}")
     else:
-        print("  (admin-credentials.txt ещё не создан — пропускаю проверку входа по паролю)")
+        errors.append("Логин director: нет admin-credentials.txt")
+
+    # 3b) CRUD учёток и доступ к админ-API
+    atok = tokens.get("director")
+    if atok:
+        st, _, data = req("/api/admin/accounts", "POST", {"role": "customer", "email": "__verify_test@partform.ru", "name": "Проверка"}, token=atok)
+        if st != 201:
+            errors.append(f"Создание учётки: status={st}")
+        else:
+            tid = json.loads(data)["id"]
+            st, _, _ = req(f"/api/admin/accounts/{tid}", "PATCH", {"name": "Проверка 2"}, token=atok)
+            if st != 200:
+                errors.append(f"Правка учётки: status={st}")
+            st, _, _ = req(f"/api/admin/accounts/{tid}", "DELETE", token=atok)
+            if st != 200:
+                errors.append(f"Удаление учётки: status={st}")
+            else:
+                print("  CRUD учёток: создание/правка/удаление — ок")
+        for pth in ("/api/admin/customers?limit=5", "/api/admin/staff?store_id=1", "/api/admin/orders/list?page=1&per_page=5", "/api/admin/dashboard", "/api/admin/stores"):
+            st, _, _ = req(pth, token=atok)
+            if st != 200:
+                errors.append(f"Админ-API {pth}: status={st}")
 
     # 4) снимки API через локальный сервер
     manifest = json.loads((ROOT / "meta" / "api-manifest.json").read_text())
@@ -184,8 +188,23 @@ def main() -> None:
             sec.append(f"Серверный код: {st} (ожидался 200 с токеном)")
     except Exception as e:
         sec.append(f"Серверный код: не проверен ({e})")
+    # 6e) path traversal закрыт
+    for bad in ("/../state/admin-credentials.txt", "/..%2fstate/admin-credentials.txt", "/admin-console/../../server.py"):
+        st, _, data = req(bad)
+        if st == 200 and b"admin@partform.ru" in data:
+            sec.append(f"Path traversal {bad}: файл отдан")
+    # 6f) быстрый вход по ролям отключён
+    st, _, _ = req("/api/admin/auth/role-login", "POST", {})
+    if st == 200:
+        sec.append("Role-login администратора без пароля открыт")
+    # 6g) клиент не имеет доступа к API сотрудников
+    ctok = tokens.get("customer")
+    if ctok:
+        st, _, _ = req("/api/staff/orders/list", token=ctok)
+        if st != 403:
+            sec.append(f"Клиент к /api/staff/orders/list: {st} (ожидался 403)")
     if sec:
-        errors.extend("Безопасность: " + s for s in sec)
+        errors.extend("Безопасность: " + e for e in sec)
     else:
         print("Безопасность: 401 без токена, подделка отклонена, код 123456 не принят, серверный код принят")
 
