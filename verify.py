@@ -61,10 +61,10 @@ def main() -> None:
 
     # 3) вход 4 ролей
     roles = {
-        "customer": ("/api/auth/demo-login", None, "customer"),
-        "director": ("/api/admin/auth/demo-login", None, "admin"),
-        "manager": ("/api/staff/auth/demo-login", {"role": "manager"}, "staff"),
-        "warehouse": ("/api/staff/auth/demo-login", {"role": "warehouse"}, "staff"),
+        "customer": ("/api/auth/role-login", None, "customer"),
+        "director": ("/api/admin/auth/role-login", None, "admin"),
+        "manager": ("/api/staff/auth/role-login", {"role": "manager"}, "staff"),
+        "warehouse": ("/api/staff/auth/role-login", {"role": "warehouse"}, "staff"),
     }
     tokens = {}
     for role, (path, body, key) in roles.items():
@@ -80,6 +80,43 @@ def main() -> None:
             tokens[role] = d["access_token"]
             print(f"  вход {role:9s}: 200, {key}={d[key].get('name')}")
 
+    # 3b) вход администратора по email и паролю + CRUD учёток
+    creds = ROOT / "state" / "admin-credentials.txt"
+    if creds.is_file():
+        admin_email = admin_pw = None
+        for line in creds.read_text(encoding="utf-8").splitlines():
+            if "admin@partform.ru" in line and " / " in line:
+                admin_email, admin_pw = line.split(": ", 1)[1].split(" / ", 1)
+        if admin_email and admin_pw:
+            st, _, data = req("/api/admin/auth/login", "POST", {"email": admin_email, "password": admin_pw})
+            d = json.loads(data) if data[:1] in (b"{",) else {}
+            if st != 200 or not d.get("access_token") or "admin" not in d:
+                errors.append(f"Вход админа по паролю: status={st}")
+            else:
+                atok = d["access_token"]
+                print(f"  вход админ по паролю: 200, admin={d['admin'].get('email')}")
+                st, _, data = req("/api/admin/accounts", "POST", {"role": "customer", "email": "__verify_test@partform.ru", "name": "Проверка"}, token=atok)
+                if st != 201:
+                    errors.append(f"Создание учётки: status={st}")
+                else:
+                    tid = json.loads(data)["id"]
+                    st, _, _ = req(f"/api/admin/accounts/{tid}", "PATCH", {"name": "Проверка 2"}, token=atok)
+                    if st != 200:
+                        errors.append(f"Правка учётки: status={st}")
+                    st, _, _ = req(f"/api/admin/accounts/{tid}", "DELETE", token=atok)
+                    if st != 200:
+                        errors.append(f"Удаление учётки: status={st}")
+                    else:
+                        print("  CRUD учёток: создание/правка/удаление — ок")
+                for pth in ("/api/admin/customers?limit=5", "/api/admin/staff?store_id=1", "/api/admin/orders/list?page=1&per_page=5", "/api/admin/dashboard", "/api/admin/stores"):
+                    st, _, _ = req(pth, token=atok)
+                    if st != 200:
+                        errors.append(f"Админ-API {pth}: status={st}")
+        else:
+            errors.append("Вход админа: не найден admin@partform.ru в admin-credentials.txt")
+    else:
+        print("  (admin-credentials.txt ещё не создан — пропускаю проверку входа по паролю)")
+
     # 4) снимки API через локальный сервер
     manifest = json.loads((ROOT / "meta" / "api-manifest.json").read_text())
     checked = 0
@@ -92,6 +129,14 @@ def main() -> None:
         st, ct, data = req(path, method, token=tokens[role])
         expected = (ROOT / val["file"]).read_bytes()
         checked += 1
+        dynamic = path.startswith("/api/admin") or path.endswith("/auth/me")
+        if dynamic:
+            # Админ-API и профили работают на живой базе SQLite — проверяем только доступ
+            if role == "director" and st != 200:
+                errors.append(f"API {key}: status={st} (динамический админ-API)")
+            elif role != "director" and st not in (200, 403):
+                errors.append(f"API {key}: status={st} (ожидался 200 или 403)")
+            continue
         try:
             same = json.loads(data) == json.loads(expected)
         except Exception:
@@ -119,14 +164,14 @@ def main() -> None:
     st, _, _ = req("/api/notifications", token=fake_token)
     if st != 401:
         sec.append(f"Подделанный токен: {st} (ожидался 401)")
-    # 6c) токены демо-стенда (meta/demo-tokens.json) больше не авторизуют
+    # 6c) токены демо-стенда (meta/stand-tokens.json) больше не авторизуют
     try:
-        demo_tok = json.loads((ROOT / "meta" / "demo-tokens.json").read_text())["customer"]["access_token"]
+        demo_tok = json.loads((ROOT / "meta" / "stand-tokens.json").read_text())["customer"]["access_token"]
         st, _, _ = req("/api/notifications", token=demo_tok)
         if st != 401:
-            sec.append(f"Демо-токен стенда: {st} (ожидался 401)")
+            sec.append(f"Токен старого стенда: {st} (ожидался 401)")
     except Exception as e:
-        sec.append(f"Демо-токен стенда: не прочитан ({e})")
+        sec.append(f"Токен старого стенда: не прочитан ({e})")
     # 6d) вход по коду: неверный код отклоняется, верный (серверный) — проходит
     st, _, _ = req("/api/auth/verify-code", "POST", {"email": "x@test", "code": "123456"})
     if st != 400:

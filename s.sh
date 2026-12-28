@@ -121,4 +121,4 @@ fi
 systemctl --no-pager --full status sparesapp 2>/dev/null | head -n 8 || true
 (ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null) | grep -E ':80 |:22 |:2222 ' || true
 echo "LOGIN CODE: 483915"
-echo "URL: http://93.183.75.110/login"
+echo "URL: http://188.227.35.103/login"

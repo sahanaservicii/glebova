@@ -10,7 +10,7 @@
 - вход по коду: серверный код (state/login-code / REPLICA_LOGIN_CODE),
   хардкод 123456 не принимается;
 - rate-limit и журнал попыток входа (state/auth.log);
-- demo-токены демо-стенда (meta/demo-tokens.json) не авторизуют запросы.
+- demo-токены демо-стенда (meta/stand-tokens.json) не авторизуют запросы.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import socket
 import sqlite3
 import struct
@@ -85,7 +86,7 @@ DEMO_LOGIN = os.environ.get("REPLICA_DEMO_LOGIN", "1").lower() not in ("0", "off
 def reload_data() -> None:
     """Подхватывает новые снимки API без перезапуска сервера."""
     global MANIFEST, TOKENS
-    token_src = "demo-profiles.json" if (META / "demo-profiles.json").exists() else "demo-tokens.json"
+    token_src = "profiles.json" if (META / "profiles.json").exists() else "stand-tokens.json"
     for name, target in (("manifest", "api-manifest.json"), ("tokens", token_src)):
         p = META / target
         mtime = p.stat().st_mtime if p.exists() else 0.0
@@ -152,6 +153,357 @@ def _migrate_local_json() -> None:
 
 
 _migrate_local_json()
+
+DB.executescript(
+    """
+    CREATE TABLE IF NOT EXISTS accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        role TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        name TEXT NOT NULL,
+        phone TEXT,
+        password_hash TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        store_id INTEGER NOT NULL DEFAULT 1,
+        color TEXT DEFAULT '#46971E',
+        position TEXT,
+        work_schedule TEXT,
+        avatar_url TEXT,
+        must_change_password INTEGER DEFAULT 0,
+        is_email_verified INTEGER DEFAULT 0,
+        push_subscriptions_count INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_number TEXT,
+        customer_id INTEGER,
+        store_id INTEGER DEFAULT 1,
+        stage_name TEXT DEFAULT 'Новый',
+        stage_color TEXT DEFAULT '#46971E',
+        positions_count INTEGER DEFAULT 0,
+        total_amount REAL DEFAULT 0,
+        created_at TEXT,
+        status TEXT DEFAULT 'new'
+    );
+    """
+)
+DB.commit()
+
+CRED_FILE = STATE / "admin-credentials.txt"
+
+
+def now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), 120_000)
+    return f"pbkdf2$120000${salt}${dk.hex()}"
+
+
+def check_password(password: str, stored: str) -> bool:
+    try:
+        algo, iters, salt, digest = stored.split("$")
+        if algo != "pbkdf2":
+            return False
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), int(iters))
+        return hmac.compare_digest(dk.hex(), digest)
+    except Exception:
+        return False
+
+
+def gen_password() -> str:
+    return "Pf-" + secrets.token_urlsafe(9)
+
+
+def acc_dict(row: sqlite3.Row | tuple | None) -> dict | None:
+    if row is None:
+        return None
+    cols = ["id", "role", "email", "name", "phone", "password_hash", "status", "store_id",
+            "color", "position", "work_schedule", "avatar_url", "must_change_password",
+            "is_email_verified", "push_subscriptions_count", "created_at", "last_seen_at"]
+    d = dict(zip(cols, row))
+    ws = d.get("work_schedule")
+    if isinstance(ws, str) and ws:
+        try:
+            d["work_schedule"] = json.loads(ws)
+        except Exception:
+            d["work_schedule"] = None
+    return d
+
+
+def get_account(aid: int | str | None) -> dict | None:
+    if aid is None:
+        return None
+    try:
+        row = DB.execute("SELECT * FROM accounts WHERE id=?", (int(aid),)).fetchone()
+    except Exception:
+        return None
+    return acc_dict(row)
+
+
+def account_by_email(email: str, roles: tuple[str, ...] | None = None) -> dict | None:
+    email = (email or "").strip().lower()
+    if not email:
+        return None
+    row = DB.execute("SELECT * FROM accounts WHERE lower(email)=?", (email,)).fetchone()
+    if not row:
+        return None
+    acc = acc_dict(row)
+    if roles and acc["role"] not in roles:
+        return None
+    return acc
+
+
+def first_account(role: str) -> dict | None:
+    row = DB.execute(
+        "SELECT * FROM accounts WHERE role=? AND status='active' ORDER BY id LIMIT 1", (role,)
+    ).fetchone()
+    return acc_dict(row)
+
+
+def admin_obj(acc: dict) -> dict:
+    return {
+        "id": acc["id"],
+        "email": acc["email"],
+        "name": acc["name"],
+        "phone": acc.get("phone"),
+        "must_change_password": bool(acc.get("must_change_password")),
+        "role": "superadmin" if acc["id"] == 1 else "director",
+        "store_id": acc.get("store_id") or 1,
+        "color": acc.get("color") or "#46971E",
+        "avatar_url": acc.get("avatar_url"),
+        "status": acc.get("status") or "active",
+    }
+
+
+def staff_obj(acc: dict) -> dict:
+    return {
+        "id": acc["id"],
+        "store_id": acc.get("store_id") or 1,
+        "email": acc["email"],
+        "name": acc["name"],
+        "phone": acc.get("phone"),
+        "color": acc.get("color") or "#46971E",
+        "role": acc["role"],
+        "is_active": acc.get("status") == "active",
+        "status": acc.get("status") or "active",
+        "work_schedule": acc.get("work_schedule"),
+        "avatar_url": acc.get("avatar_url"),
+        "store_name": "Партформ Автозапчасти",
+        "presence_status": "off_shift",
+        "away_until": None,
+        "presence_updated_at": None,
+        "admin_user_id": None,
+        "created_at": acc.get("created_at"),
+        "last_seen_at": acc.get("last_seen_at"),
+    }
+
+
+def customer_obj(acc: dict, orders_count: int | None = None) -> dict:
+    if orders_count is None:
+        orders_count = DB.execute(
+            "SELECT COUNT(*) FROM orders WHERE customer_id=?", (acc["id"],)
+        ).fetchone()[0]
+    return {
+        "id": acc["id"],
+        "store_id": acc.get("store_id") or 1,
+        "store_name": "Партформ Автозапчасти",
+        "email": acc["email"],
+        "name": acc["name"],
+        "phone": acc.get("phone"),
+        "status": acc.get("status") or "active",
+        "is_email_verified": bool(acc.get("is_email_verified")),
+        "last_seen_at": acc.get("last_seen_at"),
+        "created_at": acc.get("created_at"),
+        "orders_count": orders_count,
+        "push_subscriptions_count": acc.get("push_subscriptions_count") or 0,
+    }
+
+
+def customer_profile(acc: dict) -> dict:
+    return {
+        "token_type": "bearer",
+        "access_token": make_token("customer", acc["id"]),
+        "customer": {
+            "id": acc["id"],
+            "email": acc["email"],
+            "name": acc["name"],
+            "phone": acc.get("phone"),
+            "status": acc.get("status") or "active",
+        },
+    }
+
+
+def staff_profile(acc: dict) -> dict:
+    return {"token_type": "bearer", "access_token": make_token(acc["role"], acc["id"]),
+            "staff": staff_obj(acc)}
+
+
+def admin_profile(acc: dict) -> dict:
+    return {"token_type": "bearer", "access_token": make_token("director", acc["id"]),
+            "admin": admin_obj(acc)}
+
+
+def account_view(acc: dict) -> dict:
+    d = {k: acc.get(k) for k in ("id", "role", "email", "name", "phone", "status", "store_id",
+                                 "color", "position", "created_at", "last_seen_at")}
+    if acc.get("role") == "customer":
+        d["orders_count"] = DB.execute(
+            "SELECT COUNT(*) FROM orders WHERE customer_id=?", (acc["id"],)
+        ).fetchone()[0]
+    return d
+
+
+def order_item(row: tuple) -> dict:
+    cols = ["id", "order_number", "customer_id", "store_id", "stage_name", "stage_color",
+            "positions_count", "total_amount", "created_at", "status"]
+    o = dict(zip(cols, row))
+    cust = get_account(o.get("customer_id")) or {}
+    store = get_store()
+    return {
+        "id": o["id"],
+        "order_number": o["order_number"] or ("№%s" % o["id"]),
+        "created_at": o["created_at"],
+        "customer": {"id": cust.get("id"), "name": cust.get("name") or "Клиент",
+                     "phone": cust.get("phone"), "email": cust.get("email")},
+        "store": {"id": store.get("id", 1), "name": store.get("name") or "Партформ Автозапчасти"},
+        "stage": {"name": o["stage_name"] or "Новый", "color": o["stage_color"] or "#46971E"},
+        "positions_count": o["positions_count"] or 0,
+        "total_amount": float(o["total_amount"] or 0),
+        "status": o["status"] or "new",
+    }
+
+
+def seed_accounts() -> None:
+    if DB.execute("SELECT COUNT(*) FROM accounts").fetchone()[0]:
+        return
+    created: list[tuple[str, str, str]] = []
+    admin_pw = gen_password()
+    DB.execute(
+        "INSERT INTO accounts (role,email,name,password_hash,status,store_id,color,is_email_verified,created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        ("director", "admin@partform.ru", "Администратор", hash_password(admin_pw), "active", 1,
+         "#46971E", 1, now_iso()),
+    )
+    created.append(("Администратор", "admin@partform.ru", admin_pw))
+    manager_pw = gen_password()
+    DB.execute(
+        "INSERT INTO accounts (role,email,name,phone,password_hash,status,store_id,color,position,is_email_verified,created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        ("manager", "manager@partform.ru", "Петров Пётр Петрович", "+7 900 100-10-01", hash_password(manager_pw),
+         "active", 1, "#46971E", "Менеджер", 1, now_iso()),
+    )
+    created.append(("Менеджер", "manager@partform.ru", manager_pw))
+    wh_pw = gen_password()
+    DB.execute(
+        "INSERT INTO accounts (role,email,name,phone,password_hash,status,store_id,color,position,is_email_verified,created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        ("warehouse", "warehouse@partform.ru", "Смирнов Алексей Алексеевич", "+7 900 100-10-02",
+         hash_password(wh_pw), "active", 1, "#0a3890", "Кладовщик", 1, now_iso()),
+    )
+    created.append(("Кладовщик", "warehouse@partform.ru", wh_pw))
+
+    customers = [
+        ("client@partform.ru", "Петров Пётр Петрович", "+7 900 200-20-01"),
+        ("novikov@mail.ru", "Новиков Егор Дмитриевич", "+7 900 200-20-28"),
+        ("kozlov@mail.ru", "Козлов Максим Сергеевич", "+7 900 200-20-27"),
+        ("lebedev@mail.ru", "Лебедев Николай Алексеевич", "+7 900 200-20-26"),
+        ("popov@mail.ru", "Попов Андрей Петрович", "+7 900 200-20-25"),
+        ("sokolov@mail.ru", "Соколов Дмитрий Иванович", "+7 900 200-20-24"),
+        ("morozov@mail.ru", "Морозов Сергей Олегович", "+7 900 200-20-23"),
+        ("volkov@mail.ru", "Волков Иван Андреевич", "+7 900 200-20-22"),
+    ]
+    for i, (email, name, phone) in enumerate(customers):
+        pw = gen_password()
+        DB.execute(
+            "INSERT INTO accounts (role,email,name,phone,password_hash,status,store_id,color,is_email_verified,created_at,last_seen_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            ("customer", email, name, phone, hash_password(pw), "active", 1, "#46971E",
+             1 if i == 0 else 0, now_iso(), now_iso() if i == 0 else None),
+        )
+        created.append(("Клиент", email, pw))
+    DB.commit()
+
+    # Стартовые заказы из снимка клиентских заказов (с нейтральными номерами)
+    if DB.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 0:
+        first_customer = first_account("customer")
+        for v in MANIFEST.values():
+            f = ROOT / (v.get("file") or "")
+            if not f.is_file() or not str(v.get("file", "")).startswith("api/customer/") or "orders_" not in f.name:
+                continue
+            try:
+                data = json.loads(f.read_text())
+            except Exception:
+                continue
+            orders = data.get("orders") if isinstance(data, dict) else None
+            if not isinstance(orders, list):
+                continue
+            for o in orders:
+                if not isinstance(o, dict):
+                    continue
+                num = str(o.get("order_number") or ("№%s" % o.get("id", "")))
+                for a, b in (("ДЕМО-", "ПФ-"), ("DEMO-", "PF-")):
+                    num = num.replace(a, b)
+                stage = o.get("stage") or {}
+                total = o.get("total_amount")
+                try:
+                    total = float(str(total)) if total not in (None, "") else 0.0
+                except Exception:
+                    total = 0.0
+                DB.execute(
+                    "INSERT INTO orders (order_number,customer_id,store_id,stage_name,stage_color,positions_count,total_amount,created_at,status) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
+                    (num, o.get("customer_id") or (first_customer["id"] if first_customer else None),
+                     1, stage.get("name") or "Новый", stage.get("color") or "#46971E",
+                     int(o.get("positions_count") or 0), total, o.get("created_at") or now_iso(), "new"),
+                )
+            break
+        DB.commit()
+
+    try:
+        CRED_FILE.write_text(
+            "Партформ Автозапчасти — стартовые учётные записи\n"
+            + "\n".join(f"{label}: {email} / {pw}" for label, email, pw in created) + "\n",
+            encoding="utf-8",
+        )
+        os.chmod(CRED_FILE, 0o600)
+    except OSError:
+        pass
+
+
+def default_store() -> dict:
+    for k, v in MANIFEST.items():
+        if k == "director GET /api/admin/stores" and v.get("status") == 200:
+            p = ROOT / v["file"]
+            if p.is_file():
+                try:
+                    arr = json.loads(p.read_text())
+                    if isinstance(arr, list) and arr:
+                        return arr[0]
+                except Exception:
+                    pass
+    return {"id": 1, "name": "Партформ Автозапчасти", "city": "Москва", "address": "ул. Центральная, 13",
+            "phone": "+7 900 000-00-01", "timezone": "Europe/Moscow", "is_active": True,
+            "brand_primary_color": "#46971E", "brand_accent_color": "#abffae"}
+
+
+def get_store() -> dict:
+    raw = kv_get("store")
+    if raw:
+        try:
+            return json.loads(raw)
+        except Exception:
+            pass
+    st = default_store()
+    kv_set("store", json.dumps(st, ensure_ascii=False))
+    return st
+
+
+seed_accounts()
 
 
 def kv_get(key: str) -> str | None:
@@ -237,22 +589,23 @@ def sign(data: str) -> str:
     return b64u(hmac.new(SECRET, data.encode(), hashlib.sha256).digest()[:16])
 
 
-def make_token(role: str) -> str:
+def make_token(role: str, uid: int | None = None) -> str:
     now = int(time.time())
-    sub = "2" if role == "warehouse" else "1"
-    if role == "customer":
-        payload = {"sub": sub, "rv": 1, "iat": now, "exp": now + TOKEN_TTL}
-    elif role == "director":
-        payload = {"sub": sub, "rv": 1, "type": "admin", "iat": now, "exp": now + TOKEN_TTL}
-    else:
-        payload = {"sub": sub, "rv": 1, "type": "staff", "sid": 1, "iat": now, "exp": now + TOKEN_TTL}
+    if uid is None:
+        uid = 2 if role == "warehouse" else 1
+    payload = {"sub": str(uid), "role": role, "rv": 1, "iat": now, "exp": now + TOKEN_TTL}
+    if role == "director":
+        payload["type"] = "admin"
+    elif role in ("manager", "warehouse"):
+        payload["type"] = "staff"
+        payload["sid"] = uid
     head = b64u(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
     body = b64u(json.dumps(payload, separators=(",", ":")).encode())
     return f"{head}.{body}.{sign(f'{head}.{body}')}"
 
 
-def role_from_token(token: str | None) -> str | None:
-    """Валидирует подпись и срок жизни; чужие/подделанные токены отклоняются."""
+def token_payload(token: str | None) -> dict | None:
+    """Проверяет подпись/срок и возвращает payload токена."""
     if not token or token.count(".") != 2:
         return None
     head, body, sig = token.split(".")
@@ -263,8 +616,19 @@ def role_from_token(token: str | None) -> str | None:
         payload = json.loads(base64.urlsafe_b64decode(raw))
     except Exception:
         return None
-    if int(payload.get("exp", 0)) < time.time():
+    if not isinstance(payload, dict) or int(payload.get("exp", 0)) < time.time():
         return None
+    return payload
+
+
+def role_from_token(token: str | None) -> str | None:
+    """Возвращает роль из валидного токена; чужие/подделанные отклоняются."""
+    payload = token_payload(token)
+    if not payload:
+        return None
+    role = payload.get("role")
+    if role in ("customer", "director", "manager", "warehouse"):
+        return role
     if payload.get("type") == "admin":
         return "director"
     if payload.get("type") == "staff":
@@ -498,7 +862,15 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- аутентификация -----------------------------------------------------
 
-    def _profile_payload(self, role: str) -> dict:
+    def _profile_payload(self, role: str, acc: dict | None = None) -> dict:
+        if acc is None:
+            acc = first_account(role)
+        if acc is not None:
+            if role == "customer":
+                return customer_profile(acc)
+            if role == "director":
+                return admin_profile(acc)
+            return staff_profile(acc)
         saved = TOKENS.get(role, {}).get("payload", {})
         payload = {k: v for k, v in saved.items() if k != "access_token"}
         payload["access_token"] = make_token(role)
@@ -518,24 +890,41 @@ class Handler(BaseHTTPRequestHandler):
 
     def _serve_auth(self, path: str, body: dict, ip: str) -> bool:
         """Возвращает True, если запрос обслужен как auth-эндпоинт."""
-        # --- вход по кнопке роли (демо-режим; выключается REPLICA_DEMO_LOGIN=off) ---
-        if path in ("/api/auth/demo-login", "/api/admin/auth/demo-login", "/api/staff/auth/demo-login"):
-            route = "demo-login"
+        auth = self.headers.get("Authorization", "")
+        token = auth[7:] if auth.startswith("Bearer ") else ""
+        payload = token_payload(token)
+        tok_role = role_from_token(token)
+
+        # --- быстрый вход по кнопке роли ---
+        if path in ("/api/auth/demo-login", "/api/admin/auth/demo-login", "/api/staff/auth/demo-login",
+                    "/api/auth/role-login", "/api/admin/auth/role-login", "/api/staff/auth/role-login"):
+            route = "role-login"
             if not self._login_allowed(ip, route):
                 return True
             if not DEMO_LOGIN:
                 auth_log({"event": "login", "route": route, "ip": ip, "result": "disabled"})
-                self._json(403, {"detail": "Вход по кнопке отключён. Войдите по коду."})
+                self._json(403, {"detail": "Вход по кнопке отключён. Войдите по email и паролю."})
                 return True
-            role = ("customer" if path == "/api/auth/demo-login"
-                    else "director" if "admin" in path
+            role = ("customer" if "/api/auth/" in path
+                    else "director" if "/api/admin/" in path
                     else ("warehouse" if body.get("role") == "warehouse" else "manager"))
+            acc = first_account(role)
+            if acc is None:
+                LIMITER.fail(f"{ip} {route}")
+                auth_log({"event": "login", "route": route, "ip": ip, "role": role, "result": "no_accounts"})
+                self._json(400, {"detail": "Нет активной учётной записи для этой роли. Войдите по email и паролю."})
+                return True
             LIMITER.success(f"{ip} {route}")
+            try:
+                DB.execute("UPDATE accounts SET last_seen_at=? WHERE id=?", (now_iso(), acc["id"]))
+                DB.commit()
+            except Exception:
+                pass
             auth_log({"event": "login", "route": route, "ip": ip, "role": role, "result": "ok"})
-            self._json(200, self._profile_payload(role))
+            self._json(200, self._profile_payload(role, acc))
             return True
 
-        # --- вход по коду (серверный код, не 123456) ---
+        # --- вход по коду (серверный код) ---
         if path in ("/api/auth/verify-code", "/api/partner/auth/verify-code", "/api/staff/auth/verify-code"):
             route = "verify-code"
             if not self._login_allowed(ip, route):
@@ -549,30 +938,94 @@ class Handler(BaseHTTPRequestHandler):
                 return True
             if "staff" in path:
                 role = "warehouse" if body.get("role") == "warehouse" else "manager"
+                acc = account_by_email(str(body.get("email", "")), ("manager", "warehouse")) or first_account(role)
             else:
                 role = "customer"
+                acc = account_by_email(str(body.get("email", "")), ("customer",)) or first_account("customer")
+            if acc is None:
+                self._json(400, {"detail": "Нет активной учётной записи. Обратитесь к администратору."})
+                return True
             LIMITER.success(f"{ip} {route}")
+            try:
+                DB.execute("UPDATE accounts SET last_seen_at=? WHERE id=?", (now_iso(), acc["id"]))
+                DB.commit()
+            except Exception:
+                pass
             auth_log({"event": "login", "route": route, "ip": ip, "role": role, "result": "ok"})
-            self._json(200, self._profile_payload(role))
+            self._json(200, self._profile_payload(role, acc))
+            return True
+
+        # --- вход по email и паролю ---
+        if path in ("/api/admin/auth/login", "/api/staff/auth/login", "/api/auth/login"):
+            route = "password-login"
+            if not self._login_allowed(ip, route):
+                return True
+            email = str(body.get("email", "")).strip()
+            password = str(body.get("password", ""))
+            if "admin" in path:
+                roles = ("director",)
+            elif "staff" in path:
+                roles = ("manager", "warehouse")
+            else:
+                roles = ("customer",)
+            acc = account_by_email(email, roles)
+            if acc is None or acc.get("status") != "active" or not check_password(password, acc.get("password_hash", "")):
+                LIMITER.fail(f"{ip} {route}")
+                auth_log({"event": "login", "route": route, "ip": ip, "email": email[:64], "result": "bad_credentials"})
+                self._json(401, {"detail": "Неверный email или пароль"})
+                return True
+            LIMITER.success(f"{ip} {route}")
+            try:
+                DB.execute("UPDATE accounts SET last_seen_at=? WHERE id=?", (now_iso(), acc["id"]))
+                DB.commit()
+            except Exception:
+                pass
+            auth_log({"event": "login", "route": route, "ip": ip, "role": acc["role"], "result": "ok"})
+            if acc["role"] == "customer":
+                self._json(200, customer_profile(acc))
+            elif acc["role"] == "director":
+                self._json(200, admin_profile(acc))
+            else:
+                self._json(200, staff_profile(acc))
             return True
 
         if path == "/api/auth/magic-link":
-            # Не раскрываем код в ответе: письма всё равно не отправляются
             self._json(200, {"ok": True, "detail": "Если адрес зарегистрирован, код отправлен."})
+            return True
+        if path in ("/api/admin/auth/magic-link", "/api/staff/auth/magic-link"):
+            self._json(200, {"ok": True, "detail": "Если адрес зарегистрирован, код отправлен."})
+            return True
+
+        # --- текущий профиль по токену ---
+        if path == "/api/admin/auth/me":
+            if tok_role != "director" or not payload:
+                self._json(401, {"detail": "Требуется вход"})
+                return True
+            acc = get_account(payload.get("sub")) or first_account("director")
+            if not acc:
+                self._json(401, {"detail": "Требуется вход"})
+                return True
+            self._json(200, admin_obj(acc))
+            return True
+        if path == "/api/staff/auth/me":
+            if tok_role not in ("manager", "warehouse") or not payload:
+                self._json(401, {"detail": "Требуется вход"})
+                return True
+            acc = get_account(payload.get("sub")) or first_account(tok_role)
+            if not acc:
+                self._json(401, {"detail": "Требуется вход"})
+                return True
+            self._json(200, staff_obj(acc))
             return True
 
         # --- сессия/обновление: только с валидным токеном ---
         if path in ("/api/auth/session", "/api/auth/refresh", "/api/auth/me"):
-            auth = self.headers.get("Authorization", "")
-            token = auth[7:] if auth.startswith("Bearer ") else ""
-            role = role_from_token(token)
-            if not role:
+            if not tok_role or not payload:
                 auth_log({"event": "refresh", "ip": ip, "result": "invalid_token"})
                 self._json(401, {"detail": "Требуется вход"})
                 return True
-            if path == "/api/auth/refresh" and role not in ("manager", "warehouse"):
-                role = "warehouse" if '"sub":"2"' in str(token) else "manager"
-            self._json(200, self._profile_payload(role))
+            acc = get_account(payload.get("sub")) or first_account(tok_role)
+            self._json(200, self._profile_payload(tok_role, acc))
             return True
 
         if path in ("/api/auth/logout", "/api/admin/auth/logout", "/api/staff/auth/logout"):
@@ -580,6 +1033,581 @@ class Handler(BaseHTTPRequestHandler):
             return True
 
         return False
+
+    def _admin_account(self, token: str) -> dict | None:
+        payload = token_payload(token) or {}
+        acc = get_account(payload.get("sub"))
+        if acc and acc["role"] == "director":
+            return acc
+        return first_account("director")
+
+    def _serve_admin(self, path: str, query: str, method: str, body: dict, token: str) -> bool:
+        """Админ-API на реальных данных SQLite. True — запрос обслужен."""
+        acc = self._admin_account(token)
+        if acc is None:
+            self._json(401, {"detail": "Требуется вход администратора"})
+            return True
+        qs = urllib.parse.parse_qs(query)
+        q1 = lambda k, d="": (qs.get(k) or [d])[0]
+
+        # --- профиль ---
+        if path == "/api/admin/profile":
+            if method == "GET":
+                self._json(200, admin_obj(acc))
+                return True
+            if method in ("PATCH", "PUT"):
+                fields = {}
+                for k in ("name", "color", "phone"):
+                    if k in body and isinstance(body[k], str):
+                        fields[k] = body[k].strip()
+                if fields:
+                    sets = ", ".join(f"{k}=?" for k in fields)
+                    DB.execute(f"UPDATE accounts SET {sets} WHERE id=?", (*fields.values(), acc["id"]))
+                    DB.commit()
+                    acc = get_account(acc["id"]) or acc
+                self._json(200, admin_obj(acc))
+                return True
+        if path == "/api/admin/profile/avatar":
+            if method == "DELETE":
+                DB.execute("UPDATE accounts SET avatar_url=NULL WHERE id=?", (acc["id"],))
+                DB.commit()
+            acc = get_account(acc["id"]) or acc
+            self._json(200, admin_obj(acc))
+            return True
+        if path in ("/api/admin/change-password", "/api/admin/profile/password") and method in ("POST", "PATCH", "PUT"):
+            cur = str(body.get("current_password") or body.get("old_password") or "")
+            new = str(body.get("new_password") or body.get("password") or "")
+            if not check_password(cur, acc.get("password_hash", "")):
+                self._json(400, {"detail": "Текущий пароль неверный"})
+                return True
+            if len(new) < 6:
+                self._json(400, {"detail": "Новый пароль должен быть не короче 6 символов"})
+                return True
+            DB.execute("UPDATE accounts SET password_hash=?, must_change_password=0 WHERE id=?",
+                       (hash_password(new), acc["id"]))
+            DB.commit()
+            auth_log({"event": "password_change", "account": acc["email"], "result": "ok"})
+            self._json(200, {"ok": True})
+            return True
+
+        # --- все учётные записи (панель администрирования) ---
+        if path == "/api/admin/accounts":
+            if method == "GET":
+                role = q1("role")
+                qtext = q1("q").strip().lower()
+                rows = DB.execute("SELECT * FROM accounts ORDER BY id").fetchall()
+                items = [account_view(acc_dict(r)) for r in rows]
+                if role and role != "all":
+                    items = [i for i in items if i["role"] == role]
+                if qtext:
+                    items = [i for i in items if qtext in (i.get("name") or "").lower()
+                             or qtext in (i.get("email") or "").lower()
+                             or qtext in (i.get("phone") or "").lower()]
+                self._json(200, {"items": items, "total": len(items)})
+                return True
+            if method == "POST":
+                role = str(body.get("role") or "customer")
+                if role not in ("customer", "manager", "warehouse", "director"):
+                    self._json(400, {"detail": "Неизвестная роль"})
+                    return True
+                email = str(body.get("email") or "").strip()
+                name = str(body.get("name") or "").strip()
+                if not email or "@" not in email:
+                    self._json(400, {"detail": "Укажите корректный email"})
+                    return True
+                if not name:
+                    self._json(400, {"detail": "Укажите имя"})
+                    return True
+                if account_by_email(email):
+                    self._json(400, {"detail": "Пользователь с таким email уже есть"})
+                    return True
+                pw = str(body.get("password") or "").strip() or gen_password()
+                if len(pw) < 6:
+                    self._json(400, {"detail": "Пароль должен быть не короче 6 символов"})
+                    return True
+                status = "blocked" if str(body.get("status")) == "blocked" else "active"
+                cur = DB.execute(
+                    "INSERT INTO accounts (role,email,name,phone,password_hash,status,store_id,color,position,is_email_verified,created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (role, email, name, str(body.get("phone") or "") or None, hash_password(pw), status,
+                     int(body.get("store_id") or 1), str(body.get("color") or "#46971E"),
+                     str(body.get("position") or "") or {"manager": "Менеджер", "warehouse": "Кладовщик",
+                                                          "director": "Руководитель"}.get(role),
+                     1, now_iso()),
+                )
+                DB.commit()
+                created = account_view(get_account(cur.lastrowid))
+                created["initial_password"] = pw
+                self._json(201, created)
+                return True
+
+        if path.startswith("/api/admin/accounts/"):
+            aid = path[len("/api/admin/accounts/"):].split("/")[0]
+            target = get_account(aid)
+            if target is None:
+                self._json(404, {"detail": "Учётная запись не найдена"})
+                return True
+            if method == "GET":
+                self._json(200, account_view(target))
+                return True
+            if method in ("PATCH", "PUT"):
+                fields = {}
+                for k in ("name", "email", "phone", "role", "color", "position"):
+                    if k in body and isinstance(body[k], (str, type(None))):
+                        v = body[k]
+                        fields[k] = v.strip() if isinstance(v, str) else v
+                if "email" in fields:
+                    new_email = fields["email"] or ""
+                    if "@" not in new_email:
+                        self._json(400, {"detail": "Укажите корректный email"})
+                        return True
+                    other = account_by_email(new_email)
+                    if other and other["id"] != target["id"]:
+                        self._json(400, {"detail": "Пользователь с таким email уже есть"})
+                        return True
+                if "role" in fields and fields["role"] not in ("customer", "manager", "warehouse", "director"):
+                    self._json(400, {"detail": "Неизвестная роль"})
+                    return True
+                if "status" in body:
+                    fields["status"] = "blocked" if str(body.get("status")) == "blocked" else "active"
+                if "password" in body and str(body.get("password") or "").strip():
+                    pw = str(body["password"]).strip()
+                    if len(pw) < 6:
+                        self._json(400, {"detail": "Пароль должен быть не короче 6 символов"})
+                        return True
+                    fields["password_hash"] = hash_password(pw)
+                if fields:
+                    sets = ", ".join(f"{k}=?" for k in fields)
+                    DB.execute(f"UPDATE accounts SET {sets} WHERE id=?", (*fields.values(), target["id"]))
+                    DB.commit()
+                updated = account_view(get_account(target["id"]))
+                if "password" in body and str(body.get("password") or "").strip():
+                    updated["password_changed"] = True
+                self._json(200, updated)
+                return True
+            if method == "DELETE":
+                if target["id"] == acc["id"]:
+                    self._json(400, {"detail": "Нельзя удалить свою учётную запись"})
+                    return True
+                if target["role"] == "director":
+                    left = DB.execute("SELECT COUNT(*) FROM accounts WHERE role='director' AND id<>?",
+                                      (target["id"],)).fetchone()[0]
+                    if left == 0:
+                        self._json(400, {"detail": "Нельзя удалить последнего администратора"})
+                        return True
+                DB.execute("DELETE FROM accounts WHERE id=?", (target["id"],))
+                if target["role"] == "customer":
+                    DB.execute("DELETE FROM orders WHERE customer_id=?", (target["id"],))
+                DB.commit()
+                self._json(200, {"ok": True, "id": target["id"]})
+                return True
+
+        # --- клиенты ---
+        if path == "/api/admin/customers":
+            if method == "GET":
+                limit = max(1, min(int(q1("limit", "50") or 50), 200))
+                offset = max(0, int(q1("offset", "0") or 0))
+                only_logged = q1("only_logged_in", "").lower() in ("1", "true", "yes")
+                sort_by = q1("sort_by", "last_seen")
+                qtext = q1("q", "").strip().lower()
+                rows = DB.execute("SELECT * FROM accounts WHERE role='customer' ORDER BY id").fetchall()
+                items = [customer_obj(acc_dict(r)) for r in rows]
+                if only_logged:
+                    items = [i for i in items if i.get("last_seen_at")]
+                if qtext:
+                    items = [i for i in items if qtext in (i.get("name") or "").lower()
+                             or qtext in (i.get("email") or "").lower()
+                             or qtext in (i.get("phone") or "").lower()]
+                if sort_by == "orders":
+                    items.sort(key=lambda i: -int(i.get("orders_count") or 0))
+                elif sort_by == "created_at":
+                    items.sort(key=lambda i: i.get("created_at") or "", reverse=True)
+                else:
+                    items.sort(key=lambda i: i.get("last_seen_at") or "", reverse=True)
+                total = len(items)
+                self._json(200, {"items": items[offset:offset + limit], "total": total})
+                return True
+            if method == "POST":
+                return self._create_customer(body, admin=True)
+
+        if path.startswith("/api/admin/customers/"):
+            cid = path[len("/api/admin/customers/"):].split("/")[0]
+            target = get_account(cid)
+            if target is None or target["role"] != "customer":
+                self._json(404, {"detail": "Клиент не найден"})
+                return True
+            if method == "GET":
+                self._json(200, customer_obj(target))
+                return True
+            if method in ("PATCH", "PUT"):
+                fields = {}
+                for k in ("name", "email", "phone", "color"):
+                    if k in body and isinstance(body[k], (str, type(None))):
+                        v = body[k]
+                        fields[k] = v.strip() if isinstance(v, str) else v
+                if "status" in body:
+                    fields["status"] = "blocked" if str(body.get("status")) == "blocked" else "active"
+                if "password" in body and str(body.get("password") or "").strip():
+                    fields["password_hash"] = hash_password(str(body["password"]).strip())
+                if fields:
+                    sets = ", ".join(f"{k}=?" for k in fields)
+                    DB.execute(f"UPDATE accounts SET {sets} WHERE id=?", (*fields.values(), target["id"]))
+                    DB.commit()
+                self._json(200, customer_obj(get_account(target["id"])))
+                return True
+            if method == "DELETE":
+                DB.execute("DELETE FROM accounts WHERE id=?", (target["id"],))
+                DB.execute("DELETE FROM orders WHERE customer_id=?", (target["id"],))
+                DB.commit()
+                self._json(200, {"ok": True, "id": target["id"]})
+                return True
+
+        # --- сотрудники ---
+        if path == "/api/admin/staff":
+            if method == "GET":
+                store_id = q1("store_id")
+                rows = DB.execute("SELECT * FROM accounts WHERE role IN ('manager','warehouse') ORDER BY id").fetchall()
+                items = [staff_obj(acc_dict(r)) for r in rows]
+                if store_id:
+                    items = [i for i in items if str(i.get("store_id")) == store_id]
+                self._json(200, items)
+                return True
+            if method == "POST":
+                role = str(body.get("role") or "manager")
+                if role not in ("manager", "warehouse"):
+                    role = "manager"
+                email = str(body.get("email") or "").strip()
+                name = str(body.get("name") or "").strip()
+                if "@" not in email or not name:
+                    self._json(400, {"detail": "Укажите email и имя сотрудника"})
+                    return True
+                if account_by_email(email):
+                    self._json(400, {"detail": "Пользователь с таким email уже есть"})
+                    return True
+                pw = str(body.get("password") or "").strip() or gen_password()
+                cur = DB.execute(
+                    "INSERT INTO accounts (role,email,name,password_hash,status,store_id,color,position,work_schedule,is_email_verified,created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (role, email, name, hash_password(pw), "active", int(body.get("store_id") or 1),
+                     str(body.get("color") or "#46971E"),
+                     "Менеджер" if role == "manager" else "Кладовщик",
+                     json.dumps(body.get("work_schedule")) if body.get("work_schedule") else None,
+                     1, now_iso()),
+                )
+                DB.commit()
+                out = staff_obj(get_account(cur.lastrowid))
+                out["initial_password"] = pw
+                self._json(201, out)
+                return True
+
+        if path.startswith("/api/admin/staff/"):
+            rest = path[len("/api/admin/staff/"):]
+            if rest.startswith("abcp-mapping"):
+                self._json(200, [] if method == "GET" else {"ok": True})
+                return True
+            if rest.startswith("linkable-admins"):
+                rows = DB.execute("SELECT * FROM accounts WHERE role='director' ORDER BY id").fetchall()
+                self._json(200, [{"id": a["id"], "name": a["name"], "email": a["email"]} for a in (acc_dict(r) for r in rows)])
+                return True
+            parts = rest.split("/")
+            sid = parts[0]
+            target = get_account(sid)
+            if target is None or target["role"] not in ("manager", "warehouse"):
+                self._json(404, {"detail": "Сотрудник не найден"})
+                return True
+            if len(parts) > 1 and parts[1] == "send-magic-link":
+                self._json(200, {"ok": True, "detail": "Код входа отправлен на " + target["email"]})
+                return True
+            if method == "GET":
+                self._json(200, staff_obj(target))
+                return True
+            if method in ("PATCH", "PUT"):
+                fields = {}
+                for k in ("name", "email", "color", "role", "position"):
+                    if k in body and isinstance(body[k], (str, type(None))):
+                        v = body[k]
+                        fields[k] = v.strip() if isinstance(v, str) else v
+                if "is_active" in body:
+                    fields["status"] = "active" if body.get("is_active") else "blocked"
+                if "status" in body:
+                    fields["status"] = "blocked" if str(body.get("status")) == "blocked" else "active"
+                if "work_schedule" in body:
+                    fields["work_schedule"] = json.dumps(body["work_schedule"]) if body["work_schedule"] else None
+                if "password" in body and str(body.get("password") or "").strip():
+                    fields["password_hash"] = hash_password(str(body["password"]).strip())
+                if fields:
+                    sets = ", ".join(f"{k}=?" for k in fields)
+                    DB.execute(f"UPDATE accounts SET {sets} WHERE id=?", (*fields.values(), target["id"]))
+                    DB.commit()
+                self._json(200, staff_obj(get_account(target["id"])))
+                return True
+            if method == "DELETE":
+                DB.execute("DELETE FROM accounts WHERE id=?", (target["id"],))
+                DB.commit()
+                self._json(200, {"ok": True, "id": target["id"]})
+                return True
+
+        # --- руководители ---
+        if path == "/api/admin/directors":
+            if method == "GET":
+                rows = DB.execute("SELECT * FROM accounts WHERE role='director' ORDER BY id").fetchall()
+                self._json(200, [admin_obj(acc_dict(r)) for r in rows])
+                return True
+            if method == "POST":
+                email = str(body.get("email") or "").strip()
+                name = str(body.get("name") or "").strip()
+                if "@" not in email or not name:
+                    self._json(400, {"detail": "Укажите email и имя"})
+                    return True
+                if account_by_email(email):
+                    self._json(400, {"detail": "Пользователь с таким email уже есть"})
+                    return True
+                pw = str(body.get("password") or "").strip() or gen_password()
+                cur = DB.execute(
+                    "INSERT INTO accounts (role,email,name,password_hash,status,store_id,color,is_email_verified,created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
+                    ("director", email, name, hash_password(pw), "active", int(body.get("store_id") or 1),
+                     "#46971E", 1, now_iso()),
+                )
+                DB.commit()
+                out = admin_obj(get_account(cur.lastrowid))
+                out["initial_password"] = pw
+                self._json(201, out)
+                return True
+
+        if path.startswith("/api/admin/directors/"):
+            rest = path[len("/api/admin/directors/"):]
+            if rest.startswith("counts"):
+                self._json(200, {"assignments": 0, "chat_unread": 0})
+                return True
+            if rest.startswith("assignments"):
+                if method == "GET":
+                    self._json(200, [])
+                else:
+                    self._json(200, {"ok": True})
+                return True
+            did = rest.split("/")[0]
+            target = get_account(did)
+            if target is None or target["role"] != "director":
+                self._json(404, {"detail": "Руководитель не найден"})
+                return True
+            if method == "GET":
+                self._json(200, admin_obj(target))
+                return True
+            if method in ("PATCH", "PUT"):
+                fields = {}
+                for k in ("name", "email", "color", "phone"):
+                    if k in body and isinstance(body[k], (str, type(None))):
+                        v = body[k]
+                        fields[k] = v.strip() if isinstance(v, str) else v
+                if "status" in body:
+                    fields["status"] = "blocked" if str(body.get("status")) == "blocked" else "active"
+                if "password" in body and str(body.get("password") or "").strip():
+                    fields["password_hash"] = hash_password(str(body["password"]).strip())
+                if fields:
+                    sets = ", ".join(f"{k}=?" for k in fields)
+                    DB.execute(f"UPDATE accounts SET {sets} WHERE id=?", (*fields.values(), target["id"]))
+                    DB.commit()
+                self._json(200, admin_obj(get_account(target["id"])))
+                return True
+            if method == "DELETE":
+                if target["id"] == acc["id"]:
+                    self._json(400, {"detail": "Нельзя удалить свою учётную запись"})
+                    return True
+                left = DB.execute("SELECT COUNT(*) FROM accounts WHERE role='director' AND id<>?",
+                                  (target["id"],)).fetchone()[0]
+                if left == 0:
+                    self._json(400, {"detail": "Нельзя удалить последнего администратора"})
+                    return True
+                DB.execute("DELETE FROM accounts WHERE id=?", (target["id"],))
+                DB.commit()
+                self._json(200, {"ok": True, "id": target["id"]})
+                return True
+
+        # --- магазин ---
+        if path == "/api/admin/stores" and method == "GET":
+            self._json(200, [get_store()])
+            return True
+        if path.startswith("/api/admin/stores/"):
+            rest = path[len("/api/admin/stores/"):]
+            sid = rest.split("/")[0]
+            store = get_store()
+            if str(store.get("id", 1)) != sid:
+                self._json(404, {"detail": "Магазин не найден"})
+                return True
+            if len(rest.split("/")) > 1:
+                sub = rest.split("/")[1]
+                if sub == "logo" and method == "DELETE":
+                    store["logo_url"] = None
+                    kv_set("store", json.dumps(store, ensure_ascii=False))
+                    self._json(200, store)
+                    return True
+                if sub == "customer-watch-stats":
+                    self._json(200, {"enabled": False, "checks_today": 0, "watches": 0})
+                    return True
+                if method == "GET":
+                    self._json(200, {})
+                    return True
+                self._json(200, {"ok": True})
+                return True
+            if method == "GET":
+                self._json(200, store)
+                return True
+            if method in ("PATCH", "PUT"):
+                for k, v in (body or {}).items():
+                    if k in ("id",):
+                        continue
+                    store[k] = v
+                kv_set("store", json.dumps(store, ensure_ascii=False))
+                self._json(200, store)
+                return True
+
+        # --- заказы ---
+        if path == "/api/admin/orders/list" or path == "/api/admin/orders":
+            if method == "GET":
+                page = max(1, int(q1("page", "1") or 1))
+                per_page = max(1, min(int(q1("per_page", "50") or 50), 200))
+                flt = q1("filter", "all")
+                qtext = q1("q", "").strip().lower()
+                store_id = q1("store_id")
+                sql = "SELECT * FROM orders"
+                conds, args = [], []
+                if flt == "ready":
+                    conds.append("stage_name LIKE ?")
+                    args.append("Готов%")
+                if store_id:
+                    conds.append("store_id=?")
+                    args.append(int(store_id))
+                if conds:
+                    sql += " WHERE " + " AND ".join(conds)
+                sql += " ORDER BY id DESC"
+                rows = DB.execute(sql, args).fetchall()
+                items = [order_item(r) for r in rows]
+                if qtext:
+                    items = [i for i in items if qtext in str(i["order_number"]).lower()
+                             or qtext in (i["customer"].get("name") or "").lower()
+                             or qtext in (i["customer"].get("phone") or "").lower()
+                             or qtext in (i["customer"].get("email") or "").lower()]
+                total = len(items)
+                start = (page - 1) * per_page
+                self._json(200, {"items": items[start:start + per_page], "total": total,
+                                 "page": page, "per_page": per_page})
+                return True
+            if method == "POST":
+                return self._create_order(body)
+
+        if path.startswith("/api/admin/orders/"):
+            oid = path[len("/api/admin/orders/"):].split("/")[0]
+            row = DB.execute("SELECT * FROM orders WHERE id=?", (int(oid),)).fetchone() if oid.isdigit() else None
+            if row is None:
+                self._json(404, {"detail": "Заказ не найден"})
+                return True
+            if method == "GET":
+                self._json(200, order_item(row))
+                return True
+            if method in ("PATCH", "PUT"):
+                mapping = {"order_number": "order_number", "total_amount": "total_amount",
+                           "positions_count": "positions_count", "stage_name": "stage_name",
+                           "stage_color": "stage_color", "status": "status", "customer_id": "customer_id"}
+                fields = {}
+                for src, col in mapping.items():
+                    if src in body:
+                        fields[col] = body[src]
+                if "stage" in body and isinstance(body["stage"], dict):
+                    fields.setdefault("stage_name", body["stage"].get("name"))
+                    fields.setdefault("stage_color", body["stage"].get("color"))
+                if fields:
+                    sets = ", ".join(f"{k}=?" for k in fields)
+                    DB.execute(f"UPDATE orders SET {sets} WHERE id=?", (*fields.values(), row[0]))
+                    DB.commit()
+                row = DB.execute("SELECT * FROM orders WHERE id=?", (row[0],)).fetchone()
+                self._json(200, order_item(row))
+                return True
+            if method == "DELETE":
+                DB.execute("DELETE FROM orders WHERE id=?", (row[0],))
+                DB.commit()
+                self._json(200, {"ok": True, "id": row[0]})
+                return True
+
+        # --- сводка ---
+        if path == "/api/admin/dashboard" and method == "GET":
+            store = get_store()
+            customers = DB.execute("SELECT COUNT(*) FROM accounts WHERE role='customer'").fetchone()[0]
+            staff_active = DB.execute("SELECT COUNT(*) FROM accounts WHERE role IN ('manager','warehouse') AND status='active'").fetchone()[0]
+            orders = DB.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+            recent_msgs = DB.execute("SELECT COUNT(*) FROM messages WHERE ts>?", (time.time() - 7 * 86400,)).fetchone()[0]
+            onboarding = [
+                {"code": "store_connected", "label": "Магазин подключён", "done": True,
+                 "detail": "Активных магазинов: 1", "action_href": "/admin/stores"},
+                {"code": "stages_configured", "label": "Стадии заказов настроены", "done": True,
+                 "detail": "Заказов в базе: %d" % orders, "action_href": "/admin/orders"},
+                {"code": "staff_invited", "label": "Хотя бы один сотрудник магазина", "done": staff_active > 0,
+                 "detail": "Активных сотрудников: %d" % staff_active, "action_href": "/admin/staff"},
+                {"code": "cutoff_set", "label": "Рассылка уведомлений включена", "done": False,
+                 "detail": "Не запущено магазинов: 1", "action_href": "/admin/stores"},
+            ]
+            self._json(200, {
+                "kpi": {"period_days": 7, "push_sent": 0, "email_sent": 0, "total_attempts": recent_msgs,
+                        "failed_count": 0, "failed_rate_percent": 0.0, "active_customers": customers,
+                        "new_messages_from_customers": recent_msgs},
+                "alerts": [],
+                "onboarding": onboarding,
+                "counts": {"stores_active": 1, "customers": customers, "orders": orders,
+                           "push_subscriptions": 0, "staff_active": staff_active,
+                           "conversations_active": 0, "unread_for_managers": 0, "incidents_open": 0,
+                           "incidents_overdue_24h": 0, "customer_claims_pending": 0, "post_approvals_pending": 0},
+                "generated_at": now_iso(),
+            })
+            return True
+
+        return False
+
+    def _create_customer(self, body: dict, admin: bool = False) -> bool:
+        email = str(body.get("email") or "").strip()
+        name = str(body.get("name") or "").strip()
+        if "@" not in email or not name:
+            self._json(400, {"detail": "Укажите email и имя клиента"})
+            return True
+        if account_by_email(email):
+            self._json(400, {"detail": "Пользователь с таким email уже есть"})
+            return True
+        pw = str(body.get("password") or "").strip() or gen_password()
+        if len(pw) < 6:
+            self._json(400, {"detail": "Пароль должен быть не короче 6 символов"})
+            return True
+        cur = DB.execute(
+            "INSERT INTO accounts (role,email,name,phone,password_hash,status,store_id,color,is_email_verified,created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            ("customer", email, name, str(body.get("phone") or "") or None, hash_password(pw), "active",
+             int(body.get("store_id") or 1), "#46971E", 0, now_iso()),
+        )
+        DB.commit()
+        out = customer_obj(get_account(cur.lastrowid))
+        out["initial_password"] = pw
+        self._json(201, out)
+        return True
+
+    def _create_order(self, body: dict) -> bool:
+        num = str(body.get("order_number") or "").strip() or ("ПФ-%04d" % int(time.time() % 10000))
+        cust = body.get("customer_id")
+        if not cust:
+            c = first_account("customer")
+            cust = c["id"] if c else None
+        try:
+            total = float(body.get("total_amount") or 0)
+        except Exception:
+            total = 0.0
+        cur = DB.execute(
+            "INSERT INTO orders (order_number,customer_id,store_id,stage_name,stage_color,positions_count,total_amount,created_at,status) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (num, cust, int(body.get("store_id") or 1), str(body.get("stage_name") or "Новый"),
+             str(body.get("stage_color") or "#46971E"), int(body.get("positions_count") or 0),
+             total, now_iso(), "new"),
+        )
+        DB.commit()
+        row = DB.execute("SELECT * FROM orders WHERE id=?", (cur.lastrowid,)).fetchone()
+        self._json(201, order_item(row))
+        return True
 
     def _serve_api(self, parsed):
         reload_data()
@@ -600,6 +1628,18 @@ class Handler(BaseHTTPRequestHandler):
         if not role and not path.startswith(PUBLIC_API):
             self._json(401, {"detail": "Требуется вход"})
             return
+
+        # --- админ-API на реальных данных ---
+        if path.startswith("/api/admin"):
+            if role != "director":
+                self._json(403, {"detail": "Доступ только для администратора"})
+                return
+            if self._serve_admin(path, parsed.query, method, body, token):
+                return
+
+        # --- создание клиента из кабинета сотрудника ---
+        if path == "/api/staff/customers" and method == "POST":
+            return self._create_customer(body, admin=False)
 
         if path == "/api/customer/onboarding/poll":
             self._json(200, {"status": "ready"})
@@ -757,7 +1797,7 @@ def main() -> None:
     print(f"Партформ Автозапчасти: http://{args.host}:{args.port}/login  (API-снимков: {len(MANIFEST)})", flush=True)
     print(f"Код входа по кнопке «по коду»: {LOGIN_CODE}  (файл state/login-code; REPLICA_LOGIN_CODE=... задать вручную)",
           flush=True)
-    print(f"Кнопки демо-входа: {'включены' if DEMO_LOGIN else 'отключены'} (REPLICA_DEMO_LOGIN=off — отключить)",
+    print(f"Быстрый вход по кнопкам: {'включены' if DEMO_LOGIN else 'отключены'} (REPLICA_DEMO_LOGIN=off — отключить)",
           flush=True)
     try:
         srv.serve_forever()

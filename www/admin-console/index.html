@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Администрирование — Партформ Автозапчасти</title>
+<style>
+  :root { --bg:#f4f6f4; --card:#fff; --ink:#17211a; --muted:#6b776d; --line:#dde4de; --green:#46971E; --red:#b3261e; --amber:#9a6700; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  header { background:#17211a; color:#fff; padding:14px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .sp { flex:1; }
+  header a, header button { color:#dff5d8; background:transparent; border:1px solid #3d4d40; border-radius:8px; padding:7px 12px; cursor:pointer; text-decoration:none; font-size:13px; }
+  main { max-width:1180px; margin:22px auto; padding:0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  h2 { margin:0 0 12px; font-size:17px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+  input, select, textarea { width:100%; padding:9px 11px; border:1px solid #c9d3cb; border-radius:9px; font:inherit; background:#fff; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > div { flex:1 1 180px; min-width:150px; }
+  button.btn { border:0; border-radius:9px; padding:9px 14px; font:inherit; cursor:pointer; background:var(--green); color:#fff; }
+  button.btn.sec { background:#e7ede8; color:var(--ink); }
+  button.btn.danger { background:var(--red); color:#fff; }
+  button.btn.sm { padding:5px 9px; font-size:12px; border-radius:7px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; background:#e7ede8; }
+  .badge.g { background:#dff3d6; color:#256414; }
+  .badge.r { background:#fadcd9; color:#8c1d15; }
+  .badge.a { background:#fdf0cf; color:#6b4a00; }
+  .muted { color:var(--muted); font-size:13px; }
+  .tabs { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+  .tabs button { border:1px solid var(--line); background:#fff; padding:8px 14px; border-radius:9px; cursor:pointer; font:inherit; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .msg { padding:10px 12px; border-radius:9px; margin:10px 0; font-size:14px; display:none; }
+  .msg.ok { display:block; background:#dff3d6; color:#204f12; }
+  .msg.err { display:block; background:#fadcd9; color:#7b1911; }
+  .hint { font-size:13px; color:var(--muted); margin:6px 0 0; }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; }
+  .hidden { display:none !important; }
+  .overflow { overflow-x:auto; }
+  #loginCard { max-width:420px; margin:60px auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Партформ Автозапчасти — администрирование</h1>
+  <span class="sp"></span>
+  <a href="/admin">Основная админка</a>
+  <a href="/">Сайт</a>
+  <button id="logoutBtn" class="hidden">Выйти</button>
+</header>
+<main>
+  <div id="msg" class="msg"></div>
+
+  <div id="loginCard" class="card">
+    <h2>Вход администратора</h2>
+    <form id="loginForm">
+      <label>Email</label>
+      <input type="email" id="loginEmail" required autocomplete="username" placeholder="admin@partform.ru">
+      <label>Пароль</label>
+      <input type="password" id="loginPassword" required autocomplete="current-password">
+      <div style="margin-top:14px"><button class="btn" type="submit">Войти</button></div>
+    </form>
+    <p class="hint">Введите email и пароль администратора. Если забыли пароль — его можно посмотреть в файле <code>/opt/sparesapp-replica/state/admin-credentials.txt</code> на сервере.</p>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="tabs">
+      <button data-tab="accounts" class="on">Учётные записи</button>
+      <button data-tab="orders">Заказы</button>
+      <button data-tab="summary">Сводка</button>
+    </div>
+
+    <section id="tab-accounts">
+      <div class="card">
+        <h2>Учётные записи</h2>
+        <div class="row">
+          <div>
+            <label>Роль</label>
+            <select id="accRoleFilter">
+              <option value="all">Все</option>
+              <option value="director">Администратор / руководитель</option>
+              <option value="manager">Менеджер</option>
+              <option value="warehouse">Кладовщик</option>
+              <option value="customer">Клиент</option>
+            </select>
+          </div>
+          <div>
+            <label>Поиск (имя, email, телефон)</label>
+            <input id="accSearch" placeholder="Например, Иванов или @mail.ru">
+          </div>
+          <div style="flex:0 0 auto; align-self:flex-end">
+            <button class="btn sec" id="accRefresh">Обновить</button>
+            <button class="btn" id="accNew">+ Новая учётка</button>
+          </div>
+        </div>
+        <div class="overflow" style="margin-top:14px">
+          <table>
+            <thead><tr><th>ID</th><th>Роль</th><th>Имя</th><th>Email</th><th>Телефон</th><th>Статус</th><th>Заказы</th><th>Действия</th></tr></thead>
+            <tbody id="accBody"></tbody>
+          </table>
+        </div>
+        <p class="hint" id="accCount"></p>
+      </div>
+    </section>
+
+    <section id="tab-orders" class="hidden">
+      <div class="card">
+        <h2>Заказы</h2>
+        <div class="row">
+          <div>
+            <label>Поиск</label>
+            <input id="ordSearch" placeholder="Номер заказа, клиент, телефон">
+          </div>
+          <div style="flex:0 0 auto; align-self:flex-end">
+            <button class="btn sec" id="ordRefresh">Обновить</button>
+            <button class="btn" id="ordNew">+ Новый заказ</button>
+          </div>
+        </div>
+        <div class="overflow" style="margin-top:14px">
+          <table>
+            <thead><tr><th>ID</th><th>Номер</th><th>Клиент</th><th>Стадия</th><th>Позиций</th><th>Сумма</th><th>Создан</th><th>Действия</th></tr></thead>
+            <tbody id="ordBody"></tbody>
+          </table>
+        </div>
+        <p class="hint" id="ordCount"></p>
+      </div>
+    </section>
+
+    <section id="tab-summary" class="hidden">
+      <div class="card">
+        <h2>Сводка</h2>
+        <div id="summaryBody" class="muted">Загрузка…</div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+const API = '';
+let token = localStorage.getItem('pf_admin_token') || '';
+let accountsCache = [];
+let ordersCache = [];
+
+const $ = (id) => document.getElementById(id);
+const msg = (text, kind) => {
+  const el = $('msg');
+  el.textContent = text || '';
+  el.className = 'msg' + (kind ? ' ' + kind : '');
+  if (text) setTimeout(() => { if (el.textContent === text) el.className = 'msg'; }, 5000);
+};
+
+async function api(path, method, body) {
+  const headers = {};
+  if (body !== undefined && body !== null) headers['Content-Type'] = 'application/json';
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const res = await fetch(API + path, {
+    method: method || 'GET',
+    headers,
+    body: (body !== undefined && body !== null) ? JSON.stringify(body) : undefined
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (res.status === 401) {
+    token = ''; localStorage.removeItem('pf_admin_token'); showLogin();
+    throw new Error((data && data.detail) || 'Требуется вход');
+  }
+  if (!res.ok) {
+    throw new Error((data && (data.detail || data.message)) || ('Ошибка ' + res.status));
+  }
+  return data;
+}
+
+function showLogin() {
+  $('loginCard').classList.remove('hidden');
+  $('app').classList.add('hidden');
+  $('logoutBtn').classList.add('hidden');
+}
+
+function showApp() {
+  $('loginCard').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  $('logoutBtn').classList.remove('hidden');
+  loadAccounts();
+}
+
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const data = await api('/api/admin/auth/login', 'POST', {
+      email: $('loginEmail').value.trim(),
+      password: $('loginPassword').value
+    });
+    token = data.access_token;
+    localStorage.setItem('pf_admin_token', token);
+    msg('Вход выполнен: ' + (data.admin && data.admin.name ? data.admin.name : data.admin.email), 'ok');
+    showApp();
+  } catch (err) {
+    msg(err.message || 'Не удалось войти', 'err');
+  }
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+  try { await api('/api/admin/auth/logout', 'POST', {}); } catch (e) {}
+  token = ''; localStorage.removeItem('pf_admin_token');
+  showLogin();
+});
+
+document.querySelectorAll('.tabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b === btn));
+    const tab = btn.dataset.tab;
+    $('tab-accounts').classList.toggle('hidden', tab !== 'accounts');
+    $('tab-orders').classList.toggle('hidden', tab !== 'orders');
+    $('tab-summary').classList.toggle('hidden', tab !== 'summary');
+    if (tab === 'orders') loadOrders();
+    if (tab === 'summary') loadSummary();
+  });
+});
+
+const ROLE_RU = { director:'Администратор', manager:'Менеджер', warehouse:'Кладовщик', customer:'Клиент' };
+
+function statusBadge(s) {
+  if (s === 'blocked') return '<span class="badge r">Заблокирован</span>';
+  return '<span class="badge g">Активен</span>';
+}
+
+async function loadAccounts() {
+  try {
+    const role = $('accRoleFilter').value;
+    const q = $('accSearch').value.trim();
+    const params = new URLSearchParams();
+    if (role && role !== 'all') params.set('role', role);
+    if (q) params.set('q', q);
+    const data = await api('/api/admin/accounts?' + params.toString());
+    accountsCache = data.items || [];
+    renderAccounts();
+  } catch (err) { msg(err.message, 'err'); }
+}
+
+function renderAccounts() {
+  const body = $('accBody');
+  body.innerHTML = '';
+  if (!accountsCache.length) {
+    body.innerHTML = '<tr><td colspan="8" class="muted">Учётные записи не найдены</td></tr>';
+    $('accCount').textContent = '';
+    return;
+  }
+  accountsCache.forEach((a) => {
+    const tr = document.createElement('tr');
+    const roleLabel = ROLE_RU[a.role] || a.role;
+    tr.innerHTML =
+      '<td>' + a.id + '</td>' +
+      '<td>' + roleLabel + '</td>' +
+      '<td>' + esc(a.name || '') + '</td>' +
+      '<td>' + esc(a.email || '') + '</td>' +
+      '<td>' + esc(a.phone || '—') + '</td>' +
+      '<td>' + statusBadge(a.status) + '</td>' +
+      '<td>' + (a.orders_count != null ? a.orders_count : '—') + '</td>' +
+      '<td><div class="actions"></div></td>';
+    const act = tr.querySelector('.actions');
+    act.appendChild(btn('Изменить', 'btn sec sm', () => editAccount(a)));
+    if (a.status === 'blocked') {
+      act.appendChild(btn('Разблокировать', 'btn sec sm', () => toggleAccount(a, 'active')));
+    } else {
+      act.appendChild(btn('Заблокировать', 'btn sec sm', () => toggleAccount(a, 'blocked')));
+    }
+    act.appendChild(btn('Удалить', 'btn danger sm', () => deleteAccount(a)));
+    body.appendChild(tr);
+  });
+  $('accCount').textContent = 'Всего: ' + accountsCache.length;
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function btn(label, cls, fn) {
+  const b = document.createElement('button');
+  b.className = cls; b.textContent = label; b.type = 'button';
+  b.addEventListener('click', fn);
+  return b;
+}
+
+function openAccountModal(existing) {
+  const isNew = !existing;
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;z-index:50;overflow:auto';
+  const box = document.createElement('div');
+  box.className = 'card';
+  box.style.cssText = 'max-width:520px;width:100%;margin:0';
+  const e = existing || { role:'customer', name:'', email:'', phone:'', status:'active' };
+  box.innerHTML =
+    '<h2>' + (isNew ? 'Новая учётная запись' : 'Изменить учётную запись #' + e.id) + '</h2>' +
+    '<label>Роль</label><select id="mRole">' +
+      '<option value="customer">Клиент</option>' +
+      '<option value="manager">Менеджер</option>' +
+      '<option value="warehouse">Кладовщик</option>' +
+      '<option value="director">Администратор / руководитель</option>' +
+    '</select>' +
+    '<label>Имя</label><input id="mName">' +
+    '<label>Email</label><input id="mEmail" type="email">' +
+    '<label>Телефон</label><input id="mPhone">' +
+    '<label>' + (isNew ? 'Пароль (если пусто — сгенерируется)' : 'Новый пароль (если не менять — оставьте пустым)') + '</label><input id="mPass" type="text" autocomplete="new-password">' +
+    '<label>Статус</label><select id="mStatus"><option value="active">Активен</option><option value="blocked">Заблокирован</option></select>' +
+    '<div class="row" style="margin-top:16px">' +
+      '<div style="flex:0 0 auto"><button class="btn" id="mSave">Сохранить</button></div>' +
+      '<div style="flex:0 0 auto"><button class="btn sec" id="mCancel">Отмена</button></div>' +
+    '</div>';
+  wrap.appendChild(box);
+  document.body.appendChild(wrap);
+  $('mRole').value = e.role || 'customer';
+  $('mName').value = e.name || '';
+  $('mEmail').value = e.email || '';
+  $('mPhone').value = e.phone || '';
+  $('mStatus').value = e.status || 'active';
+  $('mName').focus();
+  $('mCancel').onclick = () => wrap.remove();
+  wrap.addEventListener('click', (ev) => { if (ev.target === wrap) wrap.remove(); });
+  $('mSave').onclick = async () => {
+    const body = {
+      role: $('mRole').value,
+      name: $('mName').value.trim(),
+      email: $('mEmail').value.trim(),
+      phone: $('mPhone').value.trim(),
+      status: $('mStatus').value
+    };
+    const pw = $('mPass').value.trim();
+    if (pw) body.password = pw;
+    try {
+      let out;
+      if (isNew) {
+        out = await api('/api/admin/accounts', 'POST', body);
+        let text = 'Учётка создана: ' + out.email;
+        if (out.initial_password) text += ' · пароль: ' + out.initial_password;
+        msg(text, 'ok');
+      } else {
+        out = await api('/api/admin/accounts/' + e.id, 'PATCH', body);
+        msg('Сохранено: ' + out.email, 'ok');
+      }
+      wrap.remove();
+      loadAccounts();
+    } catch (err) { msg(err.message, 'err'); }
+  };
+}
+
+function editAccount(a) { openAccountModal(a); }
+
+async function toggleAccount(a, status) {
+  try {
+    await api('/api/admin/accounts/' + a.id, 'PATCH', { status });
+    msg(status === 'blocked' ? 'Учётка заблокирована: ' + a.email : 'Учётка разблокирована: ' + a.email, 'ok');
+    loadAccounts();
+  } catch (err) { msg(err.message, 'err'); }
+}
+
+async function deleteAccount(a) {
+  if (!confirm('Удалить учётную запись "' + a.email + '" (' + (ROLE_RU[a.role] || a.role) + ')?\nДействие необратимо.')) return;
+  try {
+    await api('/api/admin/accounts/' + a.id, 'DELETE');
+    msg('Удалено: ' + a.email, 'ok');
+    loadAccounts();
+  } catch (err) { msg(err.message, 'err'); }
+}
+
+$('accRefresh').onclick = loadAccounts;
+$('accSearch').addEventListener('keyup', (e) => { if (e.key === 'Enter') loadAccounts(); });
+$('accRoleFilter').onchange = loadAccounts;
+$('accNew').onclick = () => openAccountModal(null);
+
+async function loadOrders() {
+  try {
+    const q = $('ordSearch').value.trim();
+    const params = new URLSearchParams({ page:'1', per_page:'200' });
+    if (q) params.set('q', q);
+    const data = await api('/api/admin/orders/list?' + params.toString());
+    ordersCache = data.items || [];
+    renderOrders();
+  } catch (err) { msg(err.message, 'err'); }
+}
+
+function renderOrders() {
+  const body = $('ordBody');
+  body.innerHTML = '';
+  if (!ordersCache.length) {
+    body.innerHTML = '<tr><td colspan="8" class="muted">Заказов нет</td></tr>';
+    $('ordCount').textContent = '';
+    return;
+  }
+  ordersCache.forEach((o) => {
+    const tr = document.createElement('tr');
+    const c = o.customer || {};
+    tr.innerHTML =
+      '<td>' + o.id + '</td>' +
+      '<td>' + esc(o.order_number || '') + '</td>' +
+      '<td>' + esc(c.name || '—') + '<div class="muted">' + esc(c.phone || c.email || '') + '</div></td>' +
+      '<td><span class="badge" style="background:' + esc((o.stage && o.stage.color) || '#46971E') + '22">' + esc((o.stage && o.stage.name) || '') + '</span></td>' +
+      '<td>' + (o.positions_count != null ? o.positions_count : 0) + '</td>' +
+      '<td>' + (Number(o.total_amount || 0)).toLocaleString('ru-RU') + ' ₽</td>' +
+      '<td>' + esc((o.created_at || '').slice(0, 10)) + '</td>' +
+      '<td><div class="actions"></div></td>';
+    const act = tr.querySelector('.actions');
+    act.appendChild(btn('Изменить', 'btn sec sm', () => editOrder(o)));
+    act.appendChild(btn('Удалить', 'btn danger sm', () => deleteOrder(o)));
+    body.appendChild(tr);
+  });
+  $('ordCount').textContent = 'Всего: ' + ordersCache.length;
+}
+
+function openOrderModal(existing) {
+  const isNew = !existing;
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;z-index:50;overflow:auto';
+  const box = document.createElement('div');
+  box.className = 'card';
+  box.style.cssText = 'max-width:520px;width:100%;margin:0';
+  const e = existing || { order_number:'', stage:{ name:'Новый', color:'#46971E' }, positions_count:1, total_amount:0 };
+  box.innerHTML =
+    '<h2>' + (isNew ? 'Новый заказ' : 'Заказ #' + e.id + ' · ' + esc(e.order_number || '')) + '</h2>' +
+    '<label>Номер заказа</label><input id="oNum">' +
+    '<label>Стадия</label><input id="oStage" placeholder="Новый, В сборке, Готов к выдаче, Выдан">' +
+    '<label>Клиент</label><select id="oCust"></select>' +
+    '<div class="row"><div><label>Позиций</label><input id="oPos" type="number" min="0" value="1"></div><div><label>Сумма, ₽</label><input id="oSum" type="number" min="0" step="0.01" value="0"></div></div>' +
+    '<div class="row" style="margin-top:16px">' +
+      '<div style="flex:0 0 auto"><button class="btn" id="oSave">Сохранить</button></div>' +
+      '<div style="flex:0 0 auto"><button class="btn sec" id="oCancel">Отмена</button></div>' +
+    '</div>';
+  wrap.appendChild(box);
+  document.body.appendChild(wrap);
+  $('oNum').value = e.order_number || '';
+  $('oStage').value = (e.stage && e.stage.name) || 'Новый';
+  $('oPos').value = e.positions_count != null ? e.positions_count : 1;
+  $('oSum').value = e.total_amount != null ? e.total_amount : 0;
+  // load customers
+  api('/api/admin/customers?limit=200').then((d) => {
+    const sel = $('oCust');
+    const items = d.items || [];
+    const curId = e.customer && e.customer.id;
+    items.forEach((c) => {
+      const opt = document.createElement('option');
+      opt.value = c.id; opt.textContent = (c.name || '') + ' · ' + (c.email || '') + (c.phone ? ' · ' + c.phone : '');
+      if (curId && String(c.id) === String(curId)) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    if (!items.length) { const opt = document.createElement('option'); opt.value=''; opt.textContent='— нет клиентов —'; sel.appendChild(opt); }
+  }).catch(() => {});
+  $('oCancel').onclick = () => wrap.remove();
+  wrap.addEventListener('click', (ev) => { if (ev.target === wrap) wrap.remove(); });
+  $('oSave').onclick = async () => {
+    const body = {
+      order_number: $('oNum').value.trim(),
+      stage_name: $('oStage').value.trim() || 'Новый',
+      positions_count: Number($('oPos').value || 0),
+      total_amount: Number($('oSum').value || 0)
+    };
+    if ($('oCust').value) body.customer_id = Number($('oCust').value);
+    try {
+      if (isNew) {
+        await api('/api/admin/orders', 'POST', body);
+        msg('Заказ создан', 'ok');
+      } else {
+        await api('/api/admin/orders/' + e.id, 'PATCH', body);
+        msg('Заказ обновлён', 'ok');
+      }
+      wrap.remove();
+      loadOrders();
+    } catch (err) { msg(err.message, 'err'); }
+  };
+}
+
+function editOrder(o) { openOrderModal(o); }
+
+async function deleteOrder(o) {
+  if (!confirm('Удалить заказ ' + (o.order_number || ('#' + o.id)) + '?')) return;
+  try {
+    await api('/api/admin/orders/' + o.id, 'DELETE');
+    msg('Заказ удалён', 'ok');
+    loadOrders();
+  } catch (err) { msg(err.message, 'err'); }
+}
+
+$('ordRefresh').onclick = loadOrders;
+$('ordSearch').addEventListener('keyup', (e) => { if (e.key === 'Enter') loadOrders(); });
+$('ordNew').onclick = () => openOrderModal(null);
+
+async function loadSummary() {
+  try {
+    const d = await api('/api/admin/dashboard');
+    const c = d.counts || {};
+    const k = d.kpi || {};
+    $('summaryBody').innerHTML =
+      '<div class="row">' +
+      stat('Клиентов', c.customers) +
+      stat('Заказов', c.orders) +
+      stat('Сотрудников', c.staff_active) +
+      stat('Магазинов', c.stores_active) +
+      '</div>' +
+      '<p class="hint">Активных клиентов за 7 дней: ' + (k.active_customers != null ? k.active_customers : '—') + '. Обновлено: ' + esc(d.generated_at || '') + '</p>';
+  } catch (err) { msg(err.message, 'err'); }
+}
+
+function stat(label, val) {
+  return '<div><div class="muted">' + esc(label) + '</div><div style="font-size:26px;font-weight:600">' + (val != null ? val : '—') + '</div></div>';
+}
+
+if (token) {
+  api('/api/admin/auth/me').then(() => showApp()).catch(() => showLogin());
+} else {
+  showLogin();
+}
+</script>
+</body>
+</html>

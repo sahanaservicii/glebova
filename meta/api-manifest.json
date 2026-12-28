@@ -2029,7 +2029,7 @@
   },
   "manager GET /api/staff/telephony/incoming-demo": {
     "status": 200,
-    "file": "api/manager/api_staff_telephony_incoming-demo_a8cb9ab6719102.json",
+    "file": "api/manager/api_staff_telephony_incoming_a8cb9ab6719102.json",
     "path": "/api/staff/telephony/incoming-demo",
     "role": "manager"
   },

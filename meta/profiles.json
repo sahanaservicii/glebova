@@ -16,7 +16,7 @@
       "token_type": "bearer",
       "admin": {
         "id": 1,
-        "email": "demo-admin@avapt.test",
+        "email": "admin@partform.ru",
         "name": "Петров Пётр Петрович",
         "must_change_password": false,
         "role": "superadmin",
@@ -32,7 +32,7 @@
       "staff": {
         "id": 1,
         "store_id": 1,
-        "email": "demo-manager@avapt.test",
+        "email": "manager@partform.ru",
         "name": "Петров Пётр Петрович",
         "color": "#46971E",
         "role": "manager",
@@ -53,7 +53,7 @@
       "staff": {
         "id": 2,
         "store_id": 1,
-        "email": "demo-warehouse@avapt.test",
+        "email": "warehouse@partform.ru",
         "name": "Смирнов Алексей Алексеевич",
         "color": "#46971E",
         "role": "warehouse",
