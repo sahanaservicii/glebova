@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рабочий кабинет — Партфорт Автозапчасти</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icons/favicon-staff-v1.png">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:#191919;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45}
+  .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;min-height:64px;border-bottom:1px solid #e6e6e6;padding:8px 24px;gap:12px;background:#fff;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:21px;letter-spacing:-.035em;text-decoration:none;color:#191919}
+  .brand img{width:30px;height:30px;border-radius:6px}
+  .brand small{display:block;font-size:10px;font-weight:600;color:#6e6e6e;margin-top:-2px}
+  .top nav{margin-left:auto;display:flex;gap:16px;font-size:13.5px;font-weight:700;align-items:center;flex-wrap:wrap}
+  .top nav a{color:#191919;text-decoration:none}
+  .top nav a:hover{color:#0057ff}
+  .top nav button{border:0;background:none;font:inherit;font-weight:700;color:#6e6e6e;cursor:pointer}
+  .wrap{max-width:1120px;margin:0 auto;padding:34px 20px 70px}
+  h1{font-size:36px;letter-spacing:-.035em;line-height:1.05;margin:0 0 8px}
+  .muted{color:#6e6e6e;font-size:14px;margin:0}
+  .login-box{max-width:430px;margin:40px auto 0}
+  .card{border:1px solid #e6e6e6;border-radius:8px;padding:22px;margin-bottom:18px}
+  .card h2{margin:0 0 12px;font-size:18px;letter-spacing:-.02em}
+  label{display:block;font-size:11.5px;font-weight:700;color:#6e6e6e;margin:10px 0 5px;text-transform:uppercase;letter-spacing:.05em}
+  input,select{border:1px solid #d9d9d9;border-radius:6px;padding:10px 12px;font:inherit;font-size:14px;outline:none;background:#fff;min-height:42px}
+  input{width:100%}
+  input:focus,select:focus{border-color:#0057ff;box-shadow:0 0 0 3px rgba(0,87,255,.10)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:999px;background:#0057ff;color:#fff;font:inherit;font-weight:700;font-size:14px;padding:11px 20px;cursor:pointer;text-decoration:none}
+  .btn:hover{background:#0043c4}
+  .btn.wide{width:100%;height:46px;margin-top:16px}
+  .btn.sec{background:#fff;color:#191919;box-shadow:inset 0 0 0 1.5px #d9d9d9}
+  .btn.sec:hover{box-shadow:inset 0 0 0 1.5px #191919}
+  .btn.sm{padding:7px 13px;font-size:12.5px}
+  .btn.green{background:#1e7f3c}.btn.green:hover{background:#166330}
+  .btn.red{background:#b3261e}.btn.red:hover{background:#8f1d17}
+  .btn[disabled]{opacity:.5;cursor:default}
+  .msg{font-size:13.5px;margin-top:10px;color:#b3261e;min-height:18px}
+  .msg.ok{color:#1e7f3c}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 22px}
+  .stat{border:1px solid #e6e6e6;border-radius:8px;padding:10px 14px;font-size:12.5px;font-weight:700;color:#6e6e6e;display:flex;gap:8px;align-items:center}
+  .stat b{font-size:18px;color:#191919}
+  .order{border:1px solid #e6e6e6;border-radius:8px;padding:18px;margin-bottom:14px}
+  .order-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+  .order-num{font-weight:800;font-size:17px;letter-spacing:-.01em}
+  .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;background:#f5f5f5;color:#191919}
+  .badge.blue{background:#e6efff;color:#0057ff}
+  .badge.green{background:#e6f4ea;color:#1e7f3c}
+  .badge.amber{background:#fff4db;color:#8a5a00}
+  .badge.violet{background:#f0e9ff;color:#5b21b6}
+  .badge.red{background:#fdecea;color:#b3261e}
+  .order-items{margin:8px 0;padding:0;list-style:none;font-size:14px}
+  .order-items li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #eee}
+  .order-meta{font-size:13px;color:#6e6e6e;margin:4px 0}
+  .order-actions{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .order-actions select{min-height:34px;padding:6px 10px;font-size:12.5px;border-radius:999px}
+  .empty{color:#6e6e6e;font-size:14px;padding:26px;text-align:center;border:1px dashed #d9d9d9;border-radius:8px}
+  .role-hint{background:#f5f5f5;border-radius:8px;padding:12px 16px;font-size:13.5px;color:#444;margin-bottom:18px}
+  .hidden{display:none!important}
+  @media(max-width:760px){.top{padding:8px 14px}.brand{font-size:18px}.brand small{display:none}.wrap{padding:24px 16px 50px}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/icons/neutral-192.png" alt=""><span>Партфорт<small>Автозапчасти</small></span></a>
+  <nav>
+    <a href="/">Главная</a>
+    <a id="adminLink" class="hidden" href="/admin-console/">Администрирование</a>
+    <button id="logoutBtn" class="hidden" type="button">Выйти</button>
+  </nav>
+</header>
+<main class="wrap">
+  <div id="loginView" class="login-box">
+    <div class="card">
+      <h1 style="font-size:28px">Рабочий кабинет</h1>
+      <p class="muted" style="margin-bottom:14px">Для менеджера, кладовщика, водителя и руководителя.</p>
+      <label>Email сотрудника</label>
+      <input id="email" type="email" placeholder="manager@partform.ru" autocomplete="username">
+      <label>Пароль или код 483915</label>
+      <input id="secret" type="text" placeholder="Пароль или код из 6 цифр" autocomplete="current-password">
+      <button class="btn wide" id="loginBtn" type="button">Войти</button>
+      <div class="msg" id="loginMsg"></div>
+      <p class="muted" style="margin-top:14px;font-size:12.5px">Покупателям — <a href="/login/" style="color:#0057ff;font-weight:700;text-decoration:none">вход в кабинет</a>. Учётные записи сотрудников создаёт администратор.</p>
+    </div>
+  </div>
+
+  <div id="workView" class="hidden">
+    <h1 id="roleTitle">Рабочий кабинет</h1>
+    <p class="muted" id="who"></p>
+    <div class="role-hint" id="roleHint"></div>
+    <div class="stats" id="stats"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+      <h2 style="margin:0;font-size:20px;letter-spacing:-.02em">Заказы</h2>
+      <button class="btn sec sm" id="refreshBtn" type="button">Обновить</button>
+    </div>
+    <div id="orders"><div class="empty">Загрузка…</div></div>
+  </div>
+</main>
+<script>
+(function(){
+  var KEY = 'partform:work';
+  var auth = null;
+  try { auth = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){}
+  var STATUS_LABEL = {new:'Новый', confirmed:'Подтверждён', packing:'Собирается', packed:'Собран', delivering:'В доставке', delivered:'Доставлен', cancelled:'Отменён'};
+  var STATUS_CLASS = {new:'amber', confirmed:'blue', packing:'amber', packed:'blue', delivering:'violet', delivered:'green', cancelled:'red'};
+  var ROLE_LABEL = {director:'Руководитель / директор', manager:'Менеджер', warehouse:'Кладовщик (сборщик)', driver:'Водитель'};
+  var drivers = [];
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function money(n){ return Number(n || 0).toLocaleString('ru-RU') + ' ₽'; }
+  function dt(s){ try { return new Date(s).toLocaleString('ru-RU', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}); } catch(e){ return s || ''; } }
+  function role(){ return (auth && auth.staff && auth.staff.role) || ''; }
+
+  async function rawPost(path, body){
+    var r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    var data = {};
+    try { data = await r.json(); } catch(e){}
+    if (!r.ok) throw new Error(data.detail || 'Ошибка входа');
+    return data;
+  }
+
+  $('loginBtn').addEventListener('click', async function(){
+    var email = $('email').value.trim();
+    var secret = $('secret').value.trim();
+    var msg = $('loginMsg'); msg.textContent = '';
+    if (!email || !secret) { msg.textContent = 'Укажите email и пароль или код'; return; }
+    try {
+      var data;
+      if (/^\d{6}$/.test(secret)) data = await rawPost('/api/staff/auth/verify-code', {email: email, code: secret});
+      else data = await rawPost('/api/staff/auth/login', {email: email, password: secret});
+      var staff = data.staff || data.admin || {};
+      if (!staff.role) throw new Error('Не удалось определить роль');
+      auth = {token: data.access_token, staff: staff};
+      localStorage.setItem(KEY, JSON.stringify(auth));
+      start();
+    } catch(e){ msg.textContent = e.message; }
+  });
+  $('secret').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('loginBtn').click(); });
+
+  function logout(){
+    localStorage.removeItem(KEY);
+    auth = null;
+    $('workView').classList.add('hidden');
+    $('loginView').classList.remove('hidden');
+    $('logoutBtn').classList.add('hidden');
+  }
+  $('logoutBtn').addEventListener('click', logout);
+
+  async function api(path, opts){
+    opts = opts || {};
+    opts.headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {}, {Authorization: 'Bearer ' + auth.token});
+    var r = await fetch(path, opts);
+    var data = {};
+    try { data = await r.json(); } catch(e){}
+    if (r.status === 401) { logout(); throw new Error('Сессия истекла. Войдите снова.'); }
+    if (!r.ok) throw new Error(data.detail || 'Ошибка запроса');
+    return data;
+  }
+
+  function roleHint(){
+    var r = role();
+    if (r === 'manager') return 'Менеджер: подтвердите новый заказ, передайте в сборку и назначьте водителя.';
+    if (r === 'warehouse') return 'Кладовщик: соберите подтверждённый заказ и отметьте его «Собран».';
+    if (r === 'driver') return 'Водитель: возьмите собранный заказ в доставку и отметьте «Доставлен» после передачи клиенту.';
+    return 'Руководитель: видите все заказы и можете управлять каждым этапом. Учётные записи сотрудников — в админ-консоли.';
+  }
+
+  async function start(){
+    if (!auth || !auth.token || !auth.staff) { $('loginView').classList.remove('hidden'); return; }
+    $('loginView').classList.add('hidden');
+    $('workView').classList.remove('hidden');
+    $('logoutBtn').classList.remove('hidden');
+    $('roleTitle').textContent = 'Кабинет: ' + (ROLE_LABEL[role()] || role());
+    $('who').textContent = (auth.staff.name || '') + (auth.staff.email ? ' · ' + auth.staff.email : '');
+    $('roleHint').textContent = roleHint();
+    $('adminLink').classList.toggle('hidden', role() !== 'director');
+    if (role() === 'manager' || role() === 'director') {
+      try { drivers = (await api('/api/work/drivers')).items || []; } catch(e){ drivers = []; }
+    }
+    await loadOrders();
+  }
+
+  async function loadOrders(){
+    try {
+      var data = await api('/api/work/orders');
+      var items = data.items || [];
+      var counts = data.counts || {};
+      var statsHtml = Object.keys(STATUS_LABEL).map(function(k){
+        if (!counts[k]) return '';
+        return '<div class="stat"><b>' + counts[k] + '</b>' + esc(STATUS_LABEL[k]) + '</div>';
+      }).join('');
+      $('stats').innerHTML = statsHtml || '';
+      if (!items.length) {
+        $('orders').innerHTML = '<div class="empty">' + (role() === 'driver' ? 'Нет заказов для доставки. Как только менеджер назначит заказ — он появится здесь.' : 'Заказов нет.') + '</div>';
+        return;
+      }
+      $('orders').innerHTML = items.map(renderOrder).join('');
+    } catch(e) {
+      $('orders').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    }
+  }
+
+  function actionButtons(o){
+    var r = role();
+    var st = o.status || 'new';
+    var btns = [];
+    if ((r === 'manager' || r === 'director') && st === 'new')
+      btns.push('<button class="btn sm" data-act="confirm" data-id="' + o.id + '">Подтвердить</button>');
+    if ((r === 'warehouse' || r === 'manager' || r === 'director') && st === 'confirmed')
+      btns.push('<button class="btn sm" data-act="packing" data-id="' + o.id + '">Начать сборку</button>');
+    if ((r === 'warehouse' || r === 'manager' || r === 'director') && (st === 'packing' || (st === 'confirmed' && r === 'warehouse')))
+      btns.push('<button class="btn green sm" data-act="packed" data-id="' + o.id + '">Собран</button>');
+    if (r === 'driver' && st === 'packed')
+      btns.push('<button class="btn sm" data-act="take" data-id="' + o.id + '">Взять в доставку</button>');
+    if (r === 'driver' && st === 'delivering' && o.driver && auth.staff.id === o.driver.id)
+      btns.push('<button class="btn green sm" data-act="delivered" data-id="' + o.id + '">Доставлен</button>');
+    if ((r === 'manager' || r === 'director') && st === 'delivering')
+      btns.push('<button class="btn green sm" data-act="delivered" data-id="' + o.id + '">Доставлен</button>');
+    if ((r === 'manager' || r === 'director') && ['new','confirmed','packing','packed','delivering'].indexOf(st) !== -1)
+      btns.push('<button class="btn sec sm" data-act="cancel" data-id="' + o.id + '">Отменить</button>');
+    var driverSel = '';
+    if ((r === 'manager' || r === 'director') && ['new','confirmed','packing','packed','delivering'].indexOf(st) !== -1) {
+      driverSel = '<select data-driver-for="' + o.id + '" title="Водитель">' +
+        '<option value="">' + (drivers.length ? 'Назначить водителя…' : 'Нет водителей (создайте в админке)') + '</option>' +
+        drivers.map(function(d){ return '<option value="' + d.id + '"' + (o.driver && o.driver.id === d.id ? ' selected' : '') + '>' + esc(d.name) + (d.phone ? ' · ' + esc(d.phone) : '') + '</option>'; }).join('') +
+        '</select>';
+    }
+    if (!btns.length && !driverSel) return '';
+    return '<div class="order-actions">' + driverSel + btns.join('') + '</div>';
+  }
+
+  function renderOrder(o){
+    var st = o.status || 'new';
+    var itemsHtml = (o.items || []).map(function(it){
+      var line = Number(it.price || 0) * Number(it.qty || 1);
+      return '<li><span>' + esc(it.name) + ' × ' + esc(it.qty) + '</span><span>' + (line ? money(line) : '') + '</span></li>';
+    }).join('');
+    var hist = (o.history || []).slice(-4).map(function(h){
+      return '<div>' + esc(dt(h.ts)) + ' — ' + esc(STATUS_LABEL[h.status] || h.status) + ' (' + esc(h.by || h.role || '') + ')</div>';
+    }).join('');
+    return '<article class="order">' +
+      '<div class="order-head"><div class="order-num">Заказ ' + esc(o.order_number || ('№' + o.id)) + '</div>' +
+      '<span class="badge ' + (STATUS_CLASS[st] || '') + '">' + esc(STATUS_LABEL[st] || st) + '</span></div>' +
+      '<div class="order-meta">Клиент: <b>' + esc(o.customer && o.customer.name) + '</b>' + (o.customer && o.customer.phone ? ' · ' + esc(o.customer.phone) : '') + (o.customer && o.customer.email ? ' · ' + esc(o.customer.email) : '') + '</div>' +
+      '<div class="order-meta">Создан: ' + esc(dt(o.created_at)) + (o.total_amount ? ' · Сумма: ' + money(o.total_amount) : '') + '</div>' +
+      (itemsHtml ? '<ul class="order-items">' + itemsHtml + '</ul>' : '<div class="order-meta">Состав не указан</div>') +
+      (o.address ? '<div class="order-meta">📍 Доставка: ' + esc(o.address) + '</div>' : '') +
+      (o.comment ? '<div class="order-meta">📝 ' + esc(o.comment).replace(/\n/g, '<br>') + '</div>' : '') +
+      (o.driver ? '<div class="order-meta">🚚 Водитель: ' + esc(o.driver.name) + (o.driver.phone ? ' · ' + esc(o.driver.phone) : '') + '</div>' : '') +
+      (hist ? '<div class="order-meta" style="margin-top:8px">' + hist + '</div>' : '') +
+      actionButtons(o) +
+    '</article>';
+  }
+
+  $('orders').addEventListener('click', async function(e){
+    var btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    var act = btn.dataset.act, id = btn.dataset.id;
+    if (act === 'cancel' && !confirm('Отменить заказ?')) return;
+    btn.disabled = true;
+    try {
+      await api('/api/work/orders/' + id + '/action', {method:'POST', body: JSON.stringify({action: act})});
+      await loadOrders();
+    } catch(err){ alert(err.message); btn.disabled = false; }
+  });
+
+  $('orders').addEventListener('change', async function(e){
+    var sel = e.target.closest('[data-driver-for]');
+    if (!sel || !sel.value) return;
+    sel.disabled = true;
+    try {
+      await api('/api/work/orders/' + sel.dataset.driverFor + '/action', {method:'POST', body: JSON.stringify({action:'assign', driver_id: Number(sel.value)})});
+      await loadOrders();
+    } catch(err){ alert(err.message); sel.disabled = false; }
+  });
+
+  $('refreshBtn').addEventListener('click', loadOrders);
+
+  start();
+  setInterval(function(){ if (auth && auth.token && !$('workView').classList.contains('hidden')) loadOrders(); }, 20000);
+})();
+</script>
+</body>
+</html>

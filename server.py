@@ -191,6 +191,29 @@ DB.executescript(
 )
 DB.commit()
 
+
+def _migrate_schema() -> None:
+    """Доп. поля заказов: состав, адрес, водитель, история статусов."""
+    cols = [r[1] for r in DB.execute("PRAGMA table_info(orders)")]
+    extra = {
+        "items": "TEXT DEFAULT '[]'",
+        "comment": "TEXT",
+        "address": "TEXT",
+        "customer_phone": "TEXT",
+        "updated_at": "TEXT",
+        "manager_id": "INTEGER",
+        "warehouse_id": "INTEGER",
+        "driver_id": "INTEGER",
+        "history": "TEXT DEFAULT '[]'",
+    }
+    for name, ddl in extra.items():
+        if name not in cols:
+            DB.execute(f"ALTER TABLE orders ADD COLUMN {name} {ddl}")
+    DB.commit()
+
+
+_migrate_schema()
+
 CRED_FILE = STATE / "admin-credentials.txt"
 
 
@@ -376,6 +399,58 @@ def order_item(row: tuple) -> dict:
         "total_amount": float(o["total_amount"] or 0),
         "status": o["status"] or "new",
     }
+
+
+ORDER_COLS = ["id", "order_number", "customer_id", "store_id", "stage_name", "stage_color",
+               "positions_count", "total_amount", "created_at", "status", "items", "comment",
+               "address", "customer_phone", "updated_at", "manager_id", "warehouse_id",
+               "driver_id", "history"]
+
+ORDER_STAGES = {
+    "new": ("Новый", "#46971E"),
+    "confirmed": ("Подтверждён", "#0057FF"),
+    "packing": ("Собирается", "#9A6700"),
+    "packed": ("Собран", "#0a3890"),
+    "delivering": ("В доставке", "#7A3CFF"),
+    "delivered": ("Доставлен", "#1E7F3C"),
+    "cancelled": ("Отменён", "#b3261e"),
+}
+
+
+def _order_dict(row: tuple) -> dict:
+    vals = list(row)
+    if len(vals) < len(ORDER_COLS):
+        vals += [None] * (len(ORDER_COLS) - len(vals))
+    return dict(zip(ORDER_COLS, vals[:len(ORDER_COLS)]))
+
+
+def _json_list(raw, default=None):
+    try:
+        val = json.loads(raw) if raw else (default if default is not None else [])
+        return val if isinstance(val, list) else (default if default is not None else [])
+    except Exception:
+        return default if default is not None else []
+
+
+def order_detail(row: tuple) -> dict:
+    o = _order_dict(row)
+    base = order_item(tuple(row[:10]))
+    cust = get_account(o.get("customer_id")) or {}
+    drv = get_account(o.get("driver_id")) if o.get("driver_id") else None
+    base.update({
+        "status": o.get("status") or "new",
+        "items": _json_list(o.get("items"), []),
+        "comment": o.get("comment"),
+        "address": o.get("address"),
+        "customer_phone": o.get("customer_phone") or cust.get("phone"),
+        "updated_at": o.get("updated_at") or o.get("created_at"),
+        "driver": ({"id": drv["id"], "name": drv["name"], "phone": drv.get("phone")} if drv else None),
+        "history": _json_list(o.get("history"), []),
+        "customer": {"id": cust.get("id"), "name": cust.get("name") or "Клиент",
+                     "phone": o.get("customer_phone") or cust.get("phone"),
+                     "email": cust.get("email")},
+    })
+    return base
 
 
 def seed_accounts() -> None:
@@ -596,7 +671,7 @@ def make_token(role: str, uid: int | None = None) -> str:
     payload = {"sub": str(uid), "role": role, "rv": 1, "iat": now, "exp": now + TOKEN_TTL}
     if role == "director":
         payload["type"] = "admin"
-    elif role in ("manager", "warehouse"):
+    elif role in ("manager", "warehouse", "driver"):
         payload["type"] = "staff"
         payload["sid"] = uid
     head = b64u(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
@@ -627,7 +702,7 @@ def role_from_token(token: str | None) -> str | None:
     if not payload:
         return None
     role = payload.get("role")
-    if role in ("customer", "director", "manager", "warehouse"):
+    if role in ("customer", "director", "manager", "warehouse", "driver"):
         return role
     if payload.get("type") == "admin":
         return "director"
@@ -915,6 +990,40 @@ class Handler(BaseHTTPRequestHandler):
         payload = token_payload(token)
         tok_role = role_from_token(token)
 
+        # --- регистрация покупателя ---
+        if path == "/api/auth/register" and self.command == "POST":
+            route = "register"
+            if not self._login_allowed(ip, route):
+                return True
+            email = str(body.get("email") or "").strip().lower()
+            name = str(body.get("name") or "").strip()
+            phone = str(body.get("phone") or "").strip() or None
+            password = str(body.get("password") or "")
+            if "@" not in email or "." not in email.split("@")[-1] or len(email) > 120:
+                LIMITER.fail(f"{ip} {route}")
+                self._json(400, {"detail": "Укажите корректный email"})
+                return True
+            if len(name) < 2:
+                self._json(400, {"detail": "Укажите имя"})
+                return True
+            if len(password) < 6:
+                self._json(400, {"detail": "Пароль должен быть не короче 6 символов"})
+                return True
+            if account_by_email(email):
+                self._json(400, {"detail": "Пользователь с таким email уже зарегистрирован. Войдите."})
+                return True
+            cur = DB.execute(
+                "INSERT INTO accounts (role,email,name,phone,password_hash,status,store_id,color,is_email_verified,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("customer", email, name[:120], (phone or None), hash_password(password), "active", 1, "#46971E", 0, now_iso()),
+            )
+            DB.commit()
+            LIMITER.success(f"{ip} {route}")
+            acc = get_account(cur.lastrowid)
+            auth_log({"event": "register", "ip": ip, "role": "customer", "email": email[:64], "result": "ok"})
+            self._json(201, customer_profile(acc))
+            return True
+
         # --- быстрый вход по кнопке роли ---
         if path in ("/api/auth/demo-login", "/api/admin/auth/demo-login", "/api/staff/auth/demo-login",
                     "/api/auth/role-login", "/api/admin/auth/role-login", "/api/staff/auth/role-login"):
@@ -957,8 +1066,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"detail": "Неверный код. Проверьте цифры."})
                 return True
             if "staff" in path:
-                role = "warehouse" if body.get("role") == "warehouse" else "manager"
-                acc = account_by_email(str(body.get("email", "")), ("manager", "warehouse")) or first_account(role)
+                email_try = str(body.get("email", "")).strip()
+                acc = account_by_email(email_try, ("manager", "warehouse", "driver", "director"))
+                if acc is None:
+                    role = "warehouse" if body.get("role") == "warehouse" else "manager"
+                    acc = first_account(role)
+                else:
+                    role = acc["role"]
             else:
                 role = "customer"
                 acc = account_by_email(str(body.get("email", "")), ("customer",)) or first_account("customer")
@@ -985,7 +1099,7 @@ class Handler(BaseHTTPRequestHandler):
             if "admin" in path:
                 roles = ("director",)
             elif "staff" in path:
-                roles = ("manager", "warehouse")
+                roles = ("manager", "warehouse", "driver", "director")
             else:
                 roles = ("customer",)
             acc = account_by_email(email, roles)
@@ -1028,14 +1142,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, admin_obj(acc))
             return True
         if path == "/api/staff/auth/me":
-            if tok_role not in ("manager", "warehouse") or not payload:
+            if tok_role not in ("manager", "warehouse", "driver", "director") or not payload:
                 self._json(401, {"detail": "Требуется вход"})
                 return True
             acc = get_account(payload.get("sub"))
             if not acc or acc.get("role") != tok_role or acc.get("status") != "active":
                 self._json(401, {"detail": "Требуется вход"})
                 return True
-            self._json(200, staff_obj(acc))
+            self._json(200, admin_obj(acc) if tok_role == "director" else staff_obj(acc))
             return True
 
         # --- сессия/обновление: только с валидным токеном ---
@@ -1130,7 +1244,7 @@ class Handler(BaseHTTPRequestHandler):
                 return True
             if method == "POST":
                 role = str(body.get("role") or "customer")
-                if role not in ("customer", "manager", "warehouse", "director"):
+                if role not in ("customer", "manager", "warehouse", "driver", "director"):
                     self._json(400, {"detail": "Неизвестная роль"})
                     return True
                 email = str(body.get("email") or "").strip()
@@ -1188,7 +1302,7 @@ class Handler(BaseHTTPRequestHandler):
                     if other and other["id"] != target["id"]:
                         self._json(400, {"detail": "Пользователь с таким email уже есть"})
                         return True
-                if "role" in fields and fields["role"] not in ("customer", "manager", "warehouse", "director"):
+                if "role" in fields and fields["role"] not in ("customer", "manager", "warehouse", "driver", "director"):
                     self._json(400, {"detail": "Неизвестная роль"})
                     return True
                 if "status" in body:
@@ -1669,9 +1783,189 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         # --- API сотрудников только для сотрудников/администратора ---
-        if path.startswith("/api/staff") and role not in ("manager", "warehouse", "director"):
+        if path.startswith("/api/staff") and role not in ("manager", "warehouse", "driver", "director"):
             self._json(403, {"detail": "Доступ только для сотрудников"})
             return
+
+        # --- кабинет покупателя: реальные заказы ---
+        if path == "/api/client/orders" or path.startswith("/api/client/orders/"):
+            if role != "customer" or not payload:
+                self._json(403, {"detail": "Доступ только для покупателя"})
+                return True
+            acc = get_account(payload.get("sub"))
+            if acc is None:
+                self._json(401, {"detail": "Требуется вход"})
+                return True
+            if path == "/api/client/orders" and method == "GET":
+                rows = DB.execute("SELECT * FROM orders WHERE customer_id=? ORDER BY id DESC", (acc["id"],)).fetchall()
+                self._json(200, {"items": [order_detail(r) for r in rows]})
+                return True
+            if path == "/api/client/orders" and method == "POST":
+                raw_items = body.get("items")
+                clean_items = []
+                if isinstance(raw_items, list):
+                    for it in raw_items[:50]:
+                        if not isinstance(it, dict):
+                            continue
+                        nm = str(it.get("name") or "").strip()[:200]
+                        if not nm:
+                            continue
+                        try:
+                            qty = max(1, min(int(it.get("qty") or 1), 999))
+                        except Exception:
+                            qty = 1
+                        try:
+                            price = max(0.0, float(it.get("price") or 0))
+                        except Exception:
+                            price = 0.0
+                        clean_items.append({"name": nm, "qty": qty, "price": round(price, 2)})
+                if not clean_items:
+                    self._json(400, {"detail": "Добавьте хотя бы одну запчасть в заказ"})
+                    return True
+                total = round(sum(i["price"] * i["qty"] for i in clean_items), 2)
+                positions = sum(i["qty"] for i in clean_items)
+                phone = str(body.get("phone") or acc.get("phone") or "").strip()[:40] or None
+                address = str(body.get("address") or "").strip()[:300] or None
+                comment = str(body.get("comment") or "").strip()[:500] or None
+                hist = [{"ts": now_iso(), "role": "customer", "by": acc["name"], "action": "created", "status": "new"}]
+                cur = DB.execute(
+                    "INSERT INTO orders (order_number,customer_id,store_id,stage_name,stage_color,positions_count,"
+                    "total_amount,created_at,status,items,comment,address,customer_phone,updated_at,history) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    ("", acc["id"], int(acc.get("store_id") or 1), "Новый", "#46971E", positions, total,
+                     now_iso(), "new", json.dumps(clean_items, ensure_ascii=False), comment, address, phone,
+                     now_iso(), json.dumps(hist, ensure_ascii=False)),
+                )
+                oid = cur.lastrowid
+                DB.execute("UPDATE orders SET order_number=? WHERE id=?", ("ПФ-%05d" % oid, oid))
+                if phone and not acc.get("phone"):
+                    DB.execute("UPDATE accounts SET phone=? WHERE id=?", (phone, acc["id"]))
+                DB.commit()
+                row = DB.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+                self._json(201, order_detail(row))
+                return True
+            parts = path[len("/api/client/orders/"):].split("/")
+            oid = parts[0] if parts else ""
+            row = DB.execute("SELECT * FROM orders WHERE id=?", (int(oid),)).fetchone() if oid.isdigit() else None
+            if row is None or _order_dict(row).get("customer_id") != acc["id"]:
+                self._json(404, {"detail": "Заказ не найден"})
+                return True
+            if len(parts) > 1 and parts[1] == "cancel" and method in ("POST", "PATCH"):
+                o = _order_dict(row)
+                if o.get("status") in ("delivered", "delivering", "cancelled"):
+                    self._json(400, {"detail": "Заказ уже нельзя отменить"})
+                    return True
+                hist = _json_list(o.get("history"), [])
+                hist.append({"ts": now_iso(), "role": "customer", "by": acc["name"], "action": "cancel", "status": "cancelled"})
+                DB.execute("UPDATE orders SET status=?, stage_name=?, stage_color=?, updated_at=?, history=? WHERE id=?",
+                           ("cancelled", "Отменён", "#b3261e", now_iso(), json.dumps(hist, ensure_ascii=False), o["id"]))
+                DB.commit()
+                row = DB.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
+                self._json(200, order_detail(row))
+                return True
+            if method == "GET":
+                self._json(200, order_detail(row))
+                return True
+            self._json(405, {"detail": "Метод не поддерживается"})
+            return True
+
+        # --- рабочее место сотрудников (менеджер, склад, водитель, директор) ---
+        if path.startswith("/api/work/"):
+            if role not in ("manager", "warehouse", "driver", "director") or not payload:
+                self._json(403, {"detail": "Доступ только для сотрудников"})
+                return True
+            me = get_account(payload.get("sub"))
+            if me is None:
+                self._json(401, {"detail": "Требуется вход"})
+                return True
+            if path == "/api/work/me" and method == "GET":
+                self._json(200, admin_obj(me) if role == "director" else staff_obj(me))
+                return True
+            if path == "/api/work/drivers" and method == "GET":
+                if role not in ("manager", "warehouse", "director"):
+                    self._json(403, {"detail": "Недоступно"})
+                    return True
+                rows = DB.execute("SELECT id,name,phone,email FROM accounts WHERE role='driver' AND status='active' ORDER BY name").fetchall()
+                self._json(200, {"items": [{"id": r[0], "name": r[1], "phone": r[2], "email": r[3]} for r in rows]})
+                return True
+            if path == "/api/work/orders" and method == "GET":
+                rows = DB.execute("SELECT * FROM orders ORDER BY id DESC").fetchall()
+                items = [order_detail(r) for r in rows]
+                if role == "warehouse":
+                    items = [o for o in items if o["status"] in ("confirmed", "packing", "packed")]
+                elif role == "driver":
+                    my_id = me["id"]
+                    items = [o for o in items if o["status"] == "packed"
+                             or (o.get("driver") and o["driver"]["id"] == my_id)]
+                    items = [o for o in items if o["status"] not in ("new", "cancelled")]
+                counts = {k: 0 for k in ORDER_STAGES}
+                for o in items:
+                    st = o.get("status") or "new"
+                    counts[st] = counts.get(st, 0) + 1
+                self._json(200, {"items": items, "counts": counts, "role": role})
+                return True
+            if path.startswith("/api/work/orders/"):
+                parts = path[len("/api/work/orders/"):].split("/")
+                oid = parts[0] if parts else ""
+                row = DB.execute("SELECT * FROM orders WHERE id=?", (int(oid),)).fetchone() if oid.isdigit() else None
+                if row is None:
+                    self._json(404, {"detail": "Заказ не найден"})
+                    return True
+                o = _order_dict(row)
+                if len(parts) > 1 and parts[1] == "action" and method in ("POST", "PATCH"):
+                    action = str(body.get("action") or "").strip()
+                    st = o.get("status") or "new"
+                    now_ts = now_iso()
+                    allowed = False
+                    new_status = st
+                    new_driver = o.get("driver_id")
+                    if action == "confirm" and role in ("manager", "director") and st == "new":
+                        new_status = "confirmed"; allowed = True
+                    elif action in ("packing", "start_packing") and role in ("manager", "warehouse", "director") and st == "confirmed":
+                        new_status = "packing"; allowed = True
+                    elif action == "packed" and role in ("warehouse", "director", "manager") and st in ("packing", "confirmed"):
+                        new_status = "packed"; allowed = True
+                    elif action == "assign" and role in ("manager", "director"):
+                        drv = get_account(body.get("driver_id")) if body.get("driver_id") else None
+                        if not drv or drv.get("role") != "driver" or drv.get("status") != "active":
+                            self._json(400, {"detail": "Выберите активного водителя"})
+                            return True
+                        new_driver = drv["id"]; allowed = True; new_status = st
+                    elif action == "take" and role == "driver" and st == "packed":
+                        new_status = "delivering"; new_driver = me["id"]; allowed = True
+                    elif action == "delivered" and st == "delivering" and (
+                            role == "driver" and o.get("driver_id") == me["id"] or role in ("manager", "director")):
+                        new_status = "delivered"; allowed = True
+                    elif action == "cancel" and role in ("manager", "director") and st not in ("delivered", "cancelled"):
+                        new_status = "cancelled"; allowed = True
+                    if not allowed:
+                        self._json(400, {"detail": "Действие недоступно для этой роли или статуса заказа"})
+                        return True
+                    stage_name, stage_color = ORDER_STAGES.get(new_status, (o.get("stage_name") or "Новый", o.get("stage_color") or "#46971E"))
+                    hist = _json_list(o.get("history"), [])
+                    hist.append({"ts": now_ts, "role": role, "by": me["name"], "action": action, "status": new_status})
+                    sets = ["status=?", "stage_name=?", "stage_color=?", "updated_at=?", "history=?", "driver_id=?"]
+                    vals = [new_status, stage_name, stage_color, now_ts, json.dumps(hist, ensure_ascii=False), new_driver]
+                    if role == "warehouse" or (role in ("manager", "director") and action == "start_packing"):
+                        sets.append("warehouse_id=?"); vals.append(me["id"])
+                    if role == "manager" or (role == "director" and action == "confirm"):
+                        sets.append("manager_id=?"); vals.append(me["id"])
+                    vals.append(o["id"])
+                    DB.execute("UPDATE orders SET " + ", ".join(sets) + " WHERE id=?", tuple(vals))
+                    DB.commit()
+                    row = DB.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
+                    self._json(200, order_detail(row))
+                    return True
+                if method == "GET":
+                    self._json(200, order_detail(row))
+                    return True
+                self._json(405, {"detail": "Метод не поддерживается"})
+                return True
+            if path == "/api/work/orders" and method == "POST":
+                self._json(405, {"detail": "Заказы создаёт покупатель"})
+                return True
+            self._json(404, {"detail": "Не найдено"})
+            return True
 
         # --- создание клиента из кабинета сотрудника ---
         if path == "/api/staff/customers" and method == "POST":

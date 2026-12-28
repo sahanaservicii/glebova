@@ -85,6 +85,7 @@
               <option value="director">Администратор / руководитель</option>
               <option value="manager">Менеджер</option>
               <option value="warehouse">Кладовщик</option>
+              <option value="driver">Водитель</option>
               <option value="customer">Клиент</option>
             </select>
           </div>
@@ -221,7 +222,7 @@ document.querySelectorAll('.tabs button').forEach((btn) => {
   });
 });
 
-const ROLE_RU = { director:'Администратор', manager:'Менеджер', warehouse:'Кладовщик', customer:'Клиент' };
+const ROLE_RU = { director:'Администратор', manager:'Менеджер', warehouse:'Кладовщик', driver:'Водитель', customer:'Клиент' };
 
 function statusBadge(s) {
   if (s === 'blocked') return '<span class="badge r">Заблокирован</span>';
@@ -298,6 +299,7 @@ function openAccountModal(existing) {
       '<option value="customer">Клиент</option>' +
       '<option value="manager">Менеджер</option>' +
       '<option value="warehouse">Кладовщик</option>' +
+      '<option value="driver">Водитель</option>' +
       '<option value="director">Администратор / руководитель</option>' +
     '</select>' +
     '<label>Имя</label><input id="mName">' +

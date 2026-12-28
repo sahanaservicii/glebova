@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мой кабинет — Партфорт Автозапчасти</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icons/favicon-messenger-v1.png">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:#191919;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.45}
+  .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;height:64px;border-bottom:1px solid #e6e6e6;padding:0 24px;gap:12px;background:#fff}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:21px;letter-spacing:-.035em;text-decoration:none;color:#191919}
+  .brand img{width:30px;height:30px;border-radius:6px}
+  .brand small{display:block;font-size:10px;font-weight:600;color:#6e6e6e;margin-top:-2px}
+  .top nav{margin-left:auto;display:flex;gap:18px;font-size:13.5px;font-weight:700;align-items:center}
+  .top nav a{color:#191919;text-decoration:none}
+  .top nav a:hover{color:#0057ff}
+  .top nav button{border:0;background:none;font:inherit;font-weight:700;color:#6e6e6e;cursor:pointer}
+  .wrap{max-width:1120px;margin:0 auto;padding:34px 20px 70px}
+  .hello{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-bottom:26px}
+  h1{font-size:38px;letter-spacing:-.035em;line-height:1.05;margin:0 0 8px}
+  .muted{color:#6e6e6e;font-size:14px;margin:0}
+  .grid{display:grid;grid-template-columns:420px 1fr;gap:26px;align-items:start}
+  .card{border:1px solid #e6e6e6;border-radius:8px;padding:22px;margin-bottom:18px}
+  .card h2{margin:0 0 14px;font-size:18px;letter-spacing:-.02em}
+  label{display:block;font-size:11.5px;font-weight:700;color:#6e6e6e;margin:10px 0 5px;text-transform:uppercase;letter-spacing:.05em}
+  input,textarea{width:100%;border:1px solid #d9d9d9;border-radius:6px;padding:11px 12px;font:inherit;font-size:14px;outline:none;background:#fff}
+  input:focus,textarea:focus{border-color:#0057ff;box-shadow:0 0 0 3px rgba(0,87,255,.10)}
+  textarea{min-height:74px;resize:vertical}
+  .item-row{display:grid;grid-template-columns:1fr 68px 96px 34px;gap:8px;margin-bottom:8px;align-items:center}
+  .item-row input{padding:9px 10px}
+  .rm{border:1px solid #e6e6e6;background:#fff;color:#6e6e6e;border-radius:6px;height:38px;cursor:pointer;font-size:16px}
+  .rm:hover{border-color:#b3261e;color:#b3261e}
+  .add{width:100%;border:1px dashed #bbb;background:#fff;border-radius:6px;height:38px;font:inherit;font-size:13.5px;font-weight:700;color:#191919;cursor:pointer;margin-top:4px}
+  .add:hover{border-color:#0057ff;color:#0057ff}
+  .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:999px;background:#0057ff;color:#fff;font:inherit;font-weight:700;font-size:14px;padding:11px 20px;cursor:pointer;text-decoration:none}
+  .btn:hover{background:#0043c4}
+  .btn.wide{width:100%;height:46px;margin-top:16px}
+  .btn.sec{background:#fff;color:#191919;box-shadow:inset 0 0 0 1.5px #d9d9d9}
+  .btn.sec:hover{box-shadow:inset 0 0 0 1.5px #191919}
+  .btn.danger{background:#fff;color:#b3261e;box-shadow:inset 0 0 0 1.5px #e3b5b0}
+  .btn.sm{padding:7px 13px;font-size:12.5px}
+  .order{border:1px solid #e6e6e6;border-radius:8px;padding:18px;margin-bottom:14px}
+  .order-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .order-num{font-weight:800;font-size:17px;letter-spacing:-.01em}
+  .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;background:#f5f5f5;color:#191919}
+  .badge.blue{background:#e6efff;color:#0057ff}
+  .badge.green{background:#e6f4ea;color:#1e7f3c}
+  .badge.amber{background:#fff4db;color:#8a5a00}
+  .badge.violet{background:#f0e9ff;color:#5b21b6}
+  .badge.red{background:#fdecea;color:#b3261e}
+  .order-items{margin:8px 0;padding:0;list-style:none;font-size:14px}
+  .order-items li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #eee}
+  .order-meta{font-size:13px;color:#6e6e6e;margin:8px 0}
+  .pipeline{display:flex;gap:4px;margin:12px 0 4px;flex-wrap:wrap}
+  .pstep{flex:1;min-width:70px;font-size:10.5px;font-weight:700;color:#9a9a9a;border-top:3px solid #e6e6e6;padding-top:6px}
+  .pstep.done{color:#191919;border-top-color:#0057ff}
+  .pstep.cur{color:#0057ff;border-top-color:#0057ff}
+  .order-actions{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+  .msg{font-size:13.5px;margin-top:10px;min-height:18px;color:#b3261e}
+  .msg.ok{color:#1e7f3c}
+  .empty{color:#6e6e6e;font-size:14px;padding:26px;text-align:center;border:1px dashed #d9d9d9;border-radius:8px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}.wrap{padding:24px 16px 50px}h1{font-size:30px}.top{padding:0 14px}.brand{font-size:18px}.brand small{display:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/icons/neutral-192.png" alt=""><span>Партфорт<small>Автозапчасти</small></span></a>
+  <nav>
+    <a href="/">Главная</a>
+    <a href="/download/partform.apk">Приложение</a>
+    <button id="logoutBtn" type="button">Выйти</button>
+  </nav>
+</header>
+<main class="wrap">
+  <div class="hello">
+    <div>
+      <h1>Кабинет покупателя</h1>
+      <p class="muted" id="who">Загрузка…</p>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section>
+      <div class="card">
+        <h2>Новый заказ</h2>
+        <label>Автомобиль / VIN / марка и модель</label>
+        <input id="car" placeholder="Например: Kia Rio 2018, VIN Z94CB41AAJR..." style="margin-bottom:4px">
+        <label>Запчасти</label>
+        <div id="items">
+          <div class="item-row">
+            <input placeholder="Название детали" data-k="name">
+            <input type="number" min="1" value="1" data-k="qty" title="Количество">
+            <input type="number" min="0" step="1" placeholder="Цена ₽" data-k="price" title="Цена за штуку">
+            <button class="rm" type="button" title="Удалить">×</button>
+          </div>
+        </div>
+        <button class="add" id="addItem" type="button">+ Добавить ещё деталь</button>
+        <label>Телефон для связи</label>
+        <input id="phone" type="tel" placeholder="+7 900 000-00-00">
+        <label>Адрес доставки</label>
+        <input id="address" placeholder="Город, улица, дом, квартира">
+        <label>Комментарий менеджеру</label>
+        <textarea id="comment" placeholder="Сроки, пожелания к аналогам, оригинал или аналог"></textarea>
+        <button class="btn wide" id="orderBtn" type="button">Оформить заказ</button>
+        <div class="msg" id="orderMsg"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <div class="order-head" style="margin-bottom:12px">
+          <h2 style="margin:0">Мои заказы</h2>
+          <button class="btn sec sm" id="refreshBtn" type="button">Обновить</button>
+        </div>
+        <div id="orders"><div class="empty">Загрузка заказов…</div></div>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+(function(){
+  var auth = null;
+  try { auth = JSON.parse(localStorage.getItem('avapt:auth') || 'null'); } catch(e){}
+  if (!auth || !auth.token) { location.replace('/login/'); return; }
+  var token = auth.token;
+  var STATUS_LABEL = {new:'Новый', confirmed:'Подтверждён', packing:'Собирается', packed:'Собран', delivering:'В доставке', delivered:'Доставлен', cancelled:'Отменён'};
+  var STATUS_CLASS = {new:'amber', confirmed:'blue', packing:'amber', packed:'blue', delivering:'violet', delivered:'green', cancelled:'red'};
+  var PIPE = ['new','confirmed','packing','packed','delivering','delivered'];
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function money(n){ return Number(n || 0).toLocaleString('ru-RU') + ' ₽'; }
+  function dt(s){ try { return new Date(s).toLocaleString('ru-RU', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}); } catch(e){ return s || ''; } }
+
+  async function api(path, opts){
+    opts = opts || {};
+    opts.headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {}, {Authorization: 'Bearer ' + token});
+    var r = await fetch(path, opts);
+    var data = {};
+    try { data = await r.json(); } catch(e){}
+    if (r.status === 401) { localStorage.removeItem('avapt:auth'); location.replace('/login/'); throw new Error('Сессия истекла'); }
+    if (!r.ok) throw new Error(data.detail || 'Ошибка запроса');
+    return data;
+  }
+
+  // профиль
+  (async function(){
+    try {
+      var p = await api('/api/auth/me');
+      var c = p.customer || {};
+      $('who').textContent = (c.name || 'Покупатель') + (c.email ? ' · ' + c.email : '') + (c.phone ? ' · ' + c.phone : '');
+      if (c.phone) $('phone').value = c.phone;
+      if (c.name) localStorage.setItem('avapt:auth', JSON.stringify({token: token, customer: c}));
+    } catch(e){ $('who').textContent = (auth.customer && auth.customer.name) || 'Покупатель'; }
+  })();
+
+  // строки заказа
+  function refillRow(row){
+    row.querySelector('.rm').addEventListener('click', function(){
+      if ($('items').children.length > 1) row.remove();
+      else row.querySelectorAll('input').forEach(function(i){ i.value = i.dataset.k === 'qty' ? '1' : ''; });
+    });
+  }
+  document.querySelectorAll('#items .item-row').forEach(refillRow);
+  $('addItem').addEventListener('click', function(){
+    var wrap = document.createElement('div');
+    wrap.className = 'item-row';
+    wrap.innerHTML = '<input placeholder="Название детали" data-k="name"><input type="number" min="1" value="1" data-k="qty" title="Количество"><input type="number" min="0" step="1" placeholder="Цена ₽" data-k="price" title="Цена за штуку"><button class="rm" type="button" title="Удалить">×</button>';
+    refillRow(wrap);
+    $('items').appendChild(wrap);
+  });
+
+  function collectItems(){
+    var arr = [];
+    document.querySelectorAll('#items .item-row').forEach(function(row){
+      var name = row.querySelector('[data-k="name"]').value.trim();
+      var qty = Number(row.querySelector('[data-k="qty"]').value || 1);
+      var price = Number(row.querySelector('[data-k="price"]').value || 0);
+      if (name) arr.push({name: name, qty: qty, price: price});
+    });
+    return arr;
+  }
+
+  $('orderBtn').addEventListener('click', async function(){
+    var msg = $('orderMsg');
+    msg.className = 'msg'; msg.textContent = '';
+    var items = collectItems();
+    if (!items.length) { msg.textContent = 'Добавьте хотя бы одну запчасть'; return; }
+    var comment = $('comment').value.trim();
+    var car = $('car').value.trim();
+    var fullComment = [car ? 'Авто: ' + car : '', comment].filter(Boolean).join('\n');
+    this.disabled = true;
+    try {
+      await api('/api/client/orders', {method:'POST', body: JSON.stringify({
+        items: items, comment: fullComment, phone: $('phone').value.trim(), address: $('address').value.trim()
+      })});
+      msg.className = 'msg ok'; msg.textContent = 'Заказ оформлен! Менеджер скоро свяжется с вами.';
+      $('items').innerHTML = '<div class="item-row"><input placeholder="Название детали" data-k="name"><input type="number" min="1" value="1" data-k="qty"><input type="number" min="0" step="1" placeholder="Цена ₽" data-k="price"><button class="rm" type="button">×</button></div>';
+      refillRow($('items').firstElementChild);
+      $('car').value = ''; $('comment').value = '';
+      await loadOrders();
+    } catch(e){ msg.textContent = e.message; }
+    this.disabled = false;
+  });
+
+  async function loadOrders(){
+    var box = $('orders');
+    try {
+      var data = await api('/api/client/orders');
+      var items = data.items || [];
+      if (!items.length) { box.innerHTML = '<div class="empty">Заказов пока нет. Оформите первый заказ в форме слева.</div>'; return; }
+      box.innerHTML = items.map(renderOrder).join('');
+    } catch(e) { box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+  }
+
+  function renderOrder(o){
+    var st = o.status || 'new';
+    var itemsHtml = (o.items || []).map(function(it){
+      var line = Number(it.price || 0) * Number(it.qty || 1);
+      return '<li><span>' + esc(it.name) + ' × ' + esc(it.qty) + '</span><span>' + (line ? money(line) : '') + '</span></li>';
+    }).join('');
+    var pipe = '';
+    if (st !== 'cancelled') {
+      var idx = PIPE.indexOf(st);
+      pipe = '<div class="pipeline">' + PIPE.map(function(s, i){
+        var cls = i < idx ? 'done' : (i === idx ? 'cur' : '');
+        return '<div class="pstep ' + cls + '">' + esc(STATUS_LABEL[s]) + '</div>';
+      }).join('') + '</div>';
+    }
+    var hist = (o.history || []).map(function(h){
+      return '<div>' + esc(dt(h.ts)) + ' — ' + esc(STATUS_LABEL[h.status] || h.status) + ' (' + esc(h.by || h.role || '') + ')</div>';
+    }).join('');
+    var canCancel = ['new','confirmed','packing'].indexOf(st) !== -1;
+    return '<article class="order">' +
+      '<div class="order-head"><div class="order-num">Заказ ' + esc(o.order_number || ('№' + o.id)) + '</div>' +
+      '<span class="badge ' + (STATUS_CLASS[st] || '') + '">' + esc(STATUS_LABEL[st] || st) + '</span></div>' +
+      '<div class="order-meta">Создан: ' + esc(dt(o.created_at)) + (o.total_amount ? ' · Сумма: ' + money(o.total_amount) : '') + '</div>' +
+      (itemsHtml ? '<ul class="order-items">' + itemsHtml + '</ul>' : '<div class="order-meta">Состав уточняется</div>') +
+      (o.address ? '<div class="order-meta">📍 ' + esc(o.address) + '</div>' : '') +
+      (o.comment ? '<div class="order-meta">📝 ' + esc(o.comment).replace(/\n/g, '<br>') + '</div>' : '') +
+      (o.driver ? '<div class="order-meta">🚚 Водитель: ' + esc(o.driver.name) + (o.driver.phone ? ' · ' + esc(o.driver.phone) : '') + '</div>' : '') +
+      pipe +
+      (hist ? '<div class="order-meta" style="margin-top:8px">' + hist + '</div>' : '') +
+      (canCancel ? '<div class="order-actions"><button class="btn danger sm" data-cancel="' + o.id + '" type="button">Отменить заказ</button></div>' : '') +
+    '</article>';
+  }
+
+  $('orders').addEventListener('click', async function(e){
+    var btn = e.target.closest('[data-cancel]');
+    if (!btn) return;
+    if (!confirm('Отменить заказ?')) return;
+    btn.disabled = true;
+    try { await api('/api/client/orders/' + btn.dataset.cancel + '/cancel', {method:'POST', body:'{}'}); await loadOrders(); }
+    catch(err){ alert(err.message); btn.disabled = false; }
+  });
+
+  $('refreshBtn').addEventListener('click', loadOrders);
+  $('logoutBtn').addEventListener('click', function(){
+    localStorage.removeItem('avapt:auth');
+    localStorage.removeItem('avapt:capabilities:client');
+    location.replace('/login/');
+  });
+
+  loadOrders();
+  setInterval(loadOrders, 20000);
+})();
+</script>
+</body>
+</html>

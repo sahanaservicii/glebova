@@ -182,7 +182,8 @@
     </nav>
     <div class="search"><input type="search" placeholder="Поиск услуг и запчастей" aria-label="Поиск"></div>
     <div class="top-actions">
-      <a class="plain" href="/staff/login">Сотрудникам</a>
+      <a class="plain" href="/work/">Сотрудникам</a>
+      <a class="plain" href="/register/">Регистрация</a>
       <a class="btn btn-blue" href="/login">Войти в кабинет</a>
     </div>
   </div>
@@ -196,12 +197,13 @@
       <p class="lead">Партфорт Автозапчасти подбирает и привозит детали под конкретный автомобиль: оригинал и проверенные аналоги, честные цены, доставка по России и поддержка менеджера в личном кабинете.</p>
       <div class="hero-cta">
         <a class="btn btn-blue btn-lg" href="/login">Войти в кабинет</a>
-        <a class="btn btn-outline btn-lg" href="/download/partform.apk">Скачать приложение</a>
+        <a class="btn btn-outline btn-lg" href="/register/">Зарегистрироваться</a>
       </div>
       <div class="hero-meta">
         <span><b>VIN</b> и госномер</span>
         <span><b>Оригинал</b> и аналоги</span>
         <span><b>Гарантия</b> и возврат</span>
+        <a href="/download/partform.apk" style="color:var(--blue);font-weight:800">Скачать приложение →</a>
       </div>
     </div>
     <div class="hero-art">
@@ -414,7 +416,7 @@
         <div class="foot-col">
           <h4>Кабинет</h4>
           <a href="/login">Покупателям</a>
-          <a href="/staff/login">Сотрудникам</a>
+          <a href="/work/">Сотрудникам</a>
           <a href="/admin-console/">Администрирование</a>
         </div>
         <div class="foot-col">
@@ -437,14 +439,10 @@
   try{
     var auth = JSON.parse(localStorage.getItem('avapt:auth') || 'null');
     if(auth && auth.token){
-      location.replace('/cabinet');
+      location.replace('/my/');
       return;
     }
   }catch(e){}
-  document.querySelectorAll('a[href="/login"]').forEach(function(a){
-    a.setAttribute('href','/cabinet');
-    if(a.classList.contains('btn')) a.textContent = 'Мой кабинет';
-  });
 })();
 (function(){
   var chips = document.querySelectorAll('#filters .chip');

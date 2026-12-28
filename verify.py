@@ -66,6 +66,22 @@ def main() -> None:
             errors.append(f"HTML {rel}: status={st} ct={ct} match={data == f.read_bytes()}")
     print(f"HTML-маршруты: {len(htmls) - len([e for e in errors if e.startswith('HTML')])}/{len(htmls)} совпадают (главная — лендинг)")
 
+    # 1a) страницы покупателя и сотрудников на месте
+    for path, needles in (
+        ("/login/", ("Вход в кабинет", "Вход по коду", "Регистрация")),
+        ("/register/", ("Регистрация покупателя", "Создать кабинет")),
+        ("/my/", ("Кабинет покупателя", "Новый заказ", "Мои заказы")),
+        ("/work/", ("Рабочий кабинет", "Менеджер", "Водитель")),
+    ):
+        st, ct, data = req(path)
+        text = data.decode("utf-8", "ignore")
+        if st != 200 or "text/html" not in ct:
+            errors.append(f"Страница {path}: status={st} ct={ct}")
+        for n in needles:
+            if n not in text:
+                errors.append(f"Страница {path}: нет «{n}»")
+    print("  страницы: /login /register /my /work — проверены")
+
     # 2) все ассеты
     refs = set()
     for f in list(WWW.rglob("*.html")) + list(WWW.rglob("*.js")):
@@ -123,6 +139,7 @@ def main() -> None:
             ("customer", "/api/auth/verify-code", "__verify_customer@partform.ru", "Проверка Клиент"),
             ("manager", "/api/staff/auth/verify-code", "__verify_manager@partform.ru", "Проверка Менеджер"),
             ("warehouse", "/api/staff/auth/verify-code", "__verify_warehouse@partform.ru", "Проверка Кладовщик"),
+            ("driver", "/api/staff/auth/verify-code", "__verify_driver@partform.ru", "Проверка Водитель"),
         ]
         for role, path, email, name in roles:
             obj = make_temp(role, email, name)
@@ -260,6 +277,30 @@ def main() -> None:
         st, _, _ = req("/api/staff/orders/list", token=ctok)
         if st != 403:
             sec.append(f"Клиент к /api/staff/orders/list: {st} (ожидался 403)")
+    # 6h) кабинет покупателя и рабочий кабинет разделены по ролям
+    st, _, _ = req("/api/client/orders")
+    if st != 401:
+        sec.append(f"GET /api/client/orders без токена: {st} (ожидался 401)")
+    st, _, _ = req("/api/work/orders")
+    if st != 401:
+        sec.append(f"GET /api/work/orders без токена: {st} (ожидался 401)")
+    if ctok:
+        st, _, _ = req("/api/work/orders", token=ctok)
+        if st != 403:
+            sec.append(f"Клиент к /api/work/orders: {st} (ожидался 403)")
+        st, _, _ = req("/api/client/orders", token=ctok)
+        if st != 200:
+            sec.append(f"Клиент к /api/client/orders: {st} (ожидался 200)")
+    mtok = tokens.get("manager")
+    if mtok:
+        st, _, _ = req("/api/client/orders", token=mtok)
+        if st != 403:
+            sec.append(f"Менеджер к /api/client/orders: {st} (ожидался 403)")
+    dtok = tokens.get("driver")
+    if dtok:
+        st, _, _ = req("/api/work/orders", token=dtok)
+        if st != 200:
+            sec.append(f"Водитель к /api/work/orders: {st} (ожидался 200)")
     if sec:
         errors.extend("Безопасность: " + e for e in sec)
     else:
