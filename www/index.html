@@ -433,6 +433,20 @@
 
 <script>
 (function(){
+  // Если покупатель уже вошёл — сразу открываем его кабинет
+  try{
+    var auth = JSON.parse(localStorage.getItem('avapt:auth') || 'null');
+    if(auth && auth.token){
+      location.replace('/cabinet');
+      return;
+    }
+  }catch(e){}
+  document.querySelectorAll('a[href="/login"]').forEach(function(a){
+    a.setAttribute('href','/cabinet');
+    if(a.classList.contains('btn')) a.textContent = 'Мой кабинет';
+  });
+})();
+(function(){
   var chips = document.querySelectorAll('#filters .chip');
   var cards = document.querySelectorAll('.masonry .card');
   chips.forEach(function(chip){
