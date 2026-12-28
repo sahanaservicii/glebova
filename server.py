@@ -878,6 +878,8 @@ class Handler(BaseHTTPRequestHandler):
             ctype = "font/woff2"
         elif target.suffix == ".svg":
             ctype = "image/svg+xml"
+        elif target.suffix == ".apk":
+            ctype = "application/vnd.android.package-archive"
         elif target.suffix == ".html":
             ctype = "text/html; charset=utf-8"
         self._send(200, b"" if head else target.read_bytes(), ctype)

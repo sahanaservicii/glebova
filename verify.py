@@ -193,6 +193,15 @@ def main() -> None:
             errors.append(f"API {key}: status={st} match={same}")
     print(f"API-снимки: {checked - len([e for e in errors if e.startswith('API')])}/{checked} совпадают")
 
+    # 4b) APK для Android
+    apk = WWW / "download" / "partform.apk"
+    if apk.is_file():
+        st, ct, data = req("/download/partform.apk")
+        if st != 200 or data != apk.read_bytes():
+            errors.append(f"APK: status={st} match={data == apk.read_bytes()}")
+        else:
+            print(f"APK для Android: 200, {len(data) // 1024} КБ")
+
     # 5) /_next/image
     st, ct, data = req("/_next/image?url=%2Ficons%2Fneutral-192.png&w=64&q=75")
     if st != 200 or "image" not in ct:

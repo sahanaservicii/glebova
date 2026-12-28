@@ -39,5 +39,40 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Кабинет покупателя",
+      "short_name": "Кабинет",
+      "url": "/login",
+      "icons": [
+        {
+          "src": "/icons/neutral-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Вход сотрудника",
+      "short_name": "Сотрудник",
+      "url": "/staff/login",
+      "icons": [
+        {
+          "src": "/icons/favicon-staff-v1.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Администрирование",
+      "short_name": "Админ",
+      "url": "/admin-console/",
+      "icons": [
+        {
+          "src": "/icons/neutral-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }
