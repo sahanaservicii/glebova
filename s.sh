@@ -55,9 +55,15 @@ chmod 755 /run/sshd
 chmod 700 /root/.ssh
 touch /root/.ssh/authorized_keys
 chmod 600 /root/.ssh/authorized_keys
+chown root:root /root/.ssh /root/.ssh/authorized_keys 2>/dev/null || true
 grep -qF "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKf8Mh253ZZ+8kwuBBEv5hOUYRhrM9a/fr6JsQsBvgTg domovoy@phone" /root/.ssh/authorized_keys || echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKf8Mh253ZZ+8kwuBBEv5hOUYRhrM9a/fr6JsQsBvgTg domovoy@phone" >> /root/.ssh/authorized_keys
+if /usr/sbin/sshd -T 2>/dev/null | grep -qiE '^pubkeyauthentication no' || /usr/sbin/sshd -T 2>/dev/null | grep -qiE '^permitrootlogin no'; then
+  mkdir -p /etc/ssh/sshd_config.d
+  printf 'PubkeyAuthentication yes\nPermitRootLogin prohibit-password\n' > /etc/ssh/sshd_config.d/99-domovoy-key.conf
+  if ! /usr/sbin/sshd -t 2>/dev/null; then rm -f /etc/ssh/sshd_config.d/99-domovoy-key.conf; fi
+fi
 if /usr/sbin/sshd -t 2>/dev/null; then
-  systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
+  systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart 2>/dev/null || true
 fi
 if ! (ss -tln 2>/dev/null || netstat -tln 2>/dev/null) | grep -q ':2222 '; then
   /usr/sbin/sshd -p 2222 -o PidFile=/run/sshd-2222.pid -o PasswordAuthentication=yes -o PermitRootLogin=yes 2>/dev/null || true
