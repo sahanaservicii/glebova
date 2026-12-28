@@ -1,0 +1,12 @@
+# Данные и секреты — не в git
+state/data.db*
+state/secret.key
+state/login-code
+state/auth.log
+state/local.json
+state/local.json.migrated
+state/mutations.jsonl
+meta/demo-tokens.json
+meta/*.log
+__pycache__/
+*.pyc

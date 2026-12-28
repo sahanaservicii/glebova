@@ -106,6 +106,43 @@ def main() -> None:
     else:
         print("/_next/image: 200, image/png")
 
+    # 6) проверки безопасности (см. DEPLOY.md)
+    sec: list[str] = []
+    # 6a) без токена — 401
+    st, _, _ = req("/api/notifications")
+    if st != 401:
+        sec.append(f"GET без токена: {st} (ожидался 401)")
+    # 6b) подделанный токен (чужая подпись) — не авторизует
+    fake = tokens.get("customer", "a.b.c").split(".")
+    fake_token = f"{fake[0]}.{fake[1]}.AAAAAAAAAAAAAAAAAAAAAA"
+    st, _, _ = req("/api/notifications", token=fake_token)
+    if st != 401:
+        sec.append(f"Подделанный токен: {st} (ожидался 401)")
+    # 6c) токены демо-стенда (meta/demo-tokens.json) больше не авторизуют
+    try:
+        demo_tok = json.loads((ROOT / "meta" / "demo-tokens.json").read_text())["customer"]["access_token"]
+        st, _, _ = req("/api/notifications", token=demo_tok)
+        if st != 401:
+            sec.append(f"Демо-токен стенда: {st} (ожидался 401)")
+    except Exception as e:
+        sec.append(f"Демо-токен стенда: не прочитан ({e})")
+    # 6d) вход по коду: неверный код отклоняется, верный (серверный) — проходит
+    st, _, _ = req("/api/auth/verify-code", "POST", {"email": "x@test", "code": "123456"})
+    if st != 400:
+        sec.append(f"Код 123456: {st} (ожидался 400)")
+    try:
+        real_code = (ROOT / "state" / "login-code").read_text().strip()
+        st, ct, data = req("/api/auth/verify-code", "POST", {"email": "x@test", "code": real_code})
+        d = json.loads(data) if st == 200 else {}
+        if st != 200 or not d.get("access_token"):
+            sec.append(f"Серверный код: {st} (ожидался 200 с токеном)")
+    except Exception as e:
+        sec.append(f"Серверный код: не проверен ({e})")
+    if sec:
+        errors.extend("Безопасность: " + s for s in sec)
+    else:
+        print("Безопасность: 401 без токена, подделка отклонена, код 123456 не принят, серверный код принят")
+
     if errors:
         print("\nОШИБКИ:")
         for e in errors[:30]:
