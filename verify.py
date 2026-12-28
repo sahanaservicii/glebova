@@ -52,15 +52,19 @@ def main() -> None:
     for f in htmls:
         rel = "/" + str(f.relative_to(WWW)).replace("index.html", "")
         if rel == "/":
-            # корень ведёт на вход (редирект), а не на страницу установки
-            st, loc, _ = req_noredirect("/")
-            if st not in (301, 302, 303, 307) or not str(loc).endswith("/login"):
-                errors.append(f"HTML /: status={st} location={loc} (ожидался редирект на /login)")
+            # главная — лендинг «Почему выбирают нас» с кнопками входа
+            st, ct, data = req("/")
+            if st != 200 or "text/html" not in ct or data != f.read_bytes():
+                errors.append(f"HTML /: status={st} ct={ct} match={data == f.read_bytes()}")
+            text = data.decode("utf-8", "ignore")
+            for needle in ("Почему именно мы", "Наши услуги", "Войти в кабинет"):
+                if needle not in text:
+                    errors.append(f"HTML /: нет блока «{needle}»")
             continue
         st, ct, data = req(rel)
         if st != 200 or "text/html" not in ct or data != f.read_bytes():
             errors.append(f"HTML {rel}: status={st} ct={ct} match={data == f.read_bytes()}")
-    print(f"HTML-маршруты: {len(htmls) - len([e for e in errors if e.startswith('HTML')])}/{len(htmls)} совпадают (корень → /login)")
+    print(f"HTML-маршруты: {len(htmls) - len([e for e in errors if e.startswith('HTML')])}/{len(htmls)} совпадают (главная — лендинг)")
 
     # 2) все ассеты
     refs = set()

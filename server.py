@@ -813,10 +813,6 @@ class Handler(BaseHTTPRequestHandler):
     def _serve_static(self, head: bool = False):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        if path in ("/", "/index.html"):
-            # Главная сразу ведёт на вход в кабинет, без страницы установки
-            self._send(302, b"", "text/plain; charset=utf-8", {"Location": "/login"})
-            return
         if path == "/_next/image":
             # Локальный аналог оптимизатора Next.js: отдаём исходный файл без ресайза
             qs = urllib.parse.parse_qs(parsed.query)
